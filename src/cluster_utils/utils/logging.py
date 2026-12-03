@@ -1,0 +1,118 @@
+import logging
+from functools import cache
+from logging import StreamHandler, Handler, Logger, Formatter
+from logging.handlers import MemoryHandler
+
+from cluster_utils import IS_DEV_ENVIRONMENT
+
+DEV_LOG_LEVEL = logging.DEBUG
+PROD_LOG_LEVEL = logging.INFO
+DEFAULT_LOG_LEVEL = DEV_LOG_LEVEL if IS_DEV_ENVIRONMENT else PROD_LOG_LEVEL
+
+
+@cache
+def get_logging_manager() -> _LoggingManager:
+    """Get the logging manager for this project."""
+    return _LoggingManager()
+
+
+class _LoggingManager:
+    """Manages the handlers and log levels for loggers."""
+
+    _root_logger: Logger
+    _memory_handler: MemoryHandler | None = None
+    _formatter: Formatter = Formatter(logging.BASIC_FORMAT)
+
+    def __init__(self):
+        logging.basicConfig(
+            level=DEFAULT_LOG_LEVEL,
+            format=logging.BASIC_FORMAT,
+        )
+        self._root_logger = logging.getLogger()
+        self.buffer_all_logging()
+
+    def set_root_log_level(self, level: int | str) -> None:
+        """Set the logging level of the root logger.
+
+        Parameters
+        ----------
+        level
+            Logging level threshold to set for the root logger.
+        """
+
+        self._root_logger.setLevel(level)
+
+    def buffer_all_logging(self) -> None:
+        """Store all future log messages in a buffer.
+
+        To later flush these buffered log messages,
+        see `redirect_all_logging_to_handler`
+        and `redirect_errors_to_handler`.
+
+        Notes
+        -----
+        This method removes all handlers from the root logger and replaces
+        them with a memory handler that flushes to stderr when an error occurs.
+        """
+
+        # Rebuild fresh memory handler
+        self._flush_and_close_memory_handler()
+        memory_handler = self._build_memory_handler()
+
+        # Set memory handler as root logger's only handler
+        self._remove_all_handlers_from_root_logger()
+        self._root_logger.addHandler(memory_handler)
+        self._memory_handler = memory_handler
+
+    def redirect_all_logging_to_handler(self, handler: Handler) -> None:
+        """Redirect all buffered log messages to flush to the specified handler,
+        and use this handler for all future log messages.
+
+        Parameters
+        ----------
+        handler
+            Handler to write logs to.
+        """
+
+        # Use preconfigured formatter
+        handler.formatter = self._formatter
+
+        # Flush buffered log messages to handler
+        if self._memory_handler:
+            self._memory_handler.setTarget(handler)
+            self._flush_and_close_memory_handler()
+
+        self._memory_handler = None
+
+        # Replace root logger handlers with provided handler
+        self._remove_all_handlers_from_root_logger()
+        self._root_logger.addHandler(handler)
+
+    def _remove_all_handlers_from_root_logger(self) -> None:
+        """Remove all handlers from the root logger."""
+        for handler in self._root_logger.handlers:
+            self._root_logger.removeHandler(handler)
+
+    def _flush_and_close_memory_handler(self) -> None:
+        if self._memory_handler is None:
+            return
+
+        self._memory_handler.flush()
+        self._memory_handler.close()
+
+    def _build_memory_handler(self) -> MemoryHandler:
+        memory_handler = MemoryHandler(
+            capacity=1000,
+            flushLevel=logging.ERROR,
+            target=self._build_stderr_stream_handler(),
+        )
+        memory_handler.formatter = self._formatter
+        return memory_handler
+
+    def _build_stderr_stream_handler(self) -> StreamHandler:
+        """Build a StreamHandler for writing to stderr with proper formatting.
+        """
+
+        stream_handler = StreamHandler()
+        stream_handler.formatter = self._formatter
+        return stream_handler

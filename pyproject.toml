@@ -1,10 +1,11 @@
 [build-system]
-requires = ["setuptools >= 77.0.3"]
+requires = ["setuptools>=80", "setuptools-scm[simple]>=9.2"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cam_cluster_utils"
-version = "0.4.0"
+name = "cam-cluster-utils"
+dynamic = ["version"]
+requires-python = ">=3.15"
 authors = [
   { name="Steven Marshall", email="stevenmarshall@uvic.ca" },
 ]
@@ -16,12 +17,27 @@ classifiers = [
 ]
 license = "MIT"
 license-files = ["LICEN[CS]E*"]
+dependencies = [
+    "packaging",
+    "setuptools-scm",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-cluster_utils= ["scripts/*.sh"]
+cluster_utils = ["scripts/*", "templates/*"]
+
+[project.scripts]
+cluster-update = "cluster_utils._cli:update"
+cluster-init = "cluster_utils._cli:initialize_project"
+cluster-run = "cluster_utils._cli:perform_run"
+cluster-compute = "cluster_utils._cli:perform_compute"
 
 [project.urls]
 Homepage = "https://github.com/StevenMarshallUVic/cluster-utils"

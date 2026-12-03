@@ -2,24 +2,25 @@
 
 from __future__ import annotations
 import argparse
-import enum
 import json
 import logging
+import os
 import subprocess
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, fields, MISSING
-from enum import StrEnum, auto
+from datetime import datetime
+from enum import Enum, StrEnum, auto
 from pathlib import Path
-from typing import Any
+from typing import Any, Self, Callable
+
+from packaging.version import Version
 
 
-class _RunnerStage(StrEnum):
+class RunnerStage(StrEnum):
     """Stages of cluster program."""
 
-    FOREGROUND = auto()
-    """Stage performed on the main thread of the running job."""
-    BACKGROUND = auto()
-    """Stage performed in a background process."""
+    LOGIN = auto()
+    """Stage performed in the background on a cluster's login node."""
     COMPUTE = auto()
     """Stage performed on a cluster's compute node."""
 
@@ -28,8 +29,9 @@ def run_subprocess_command(
         args: str | Path | list[str | Path],
         logger: logging.Logger | None = None,
         output_logging_level: int = logging.DEBUG,
+        shell: bool = False,
 ) -> bool:
-    """
+    """Run command using subprocess.
 
     Parameters
     ----------
@@ -44,6 +46,8 @@ def run_subprocess_command(
         output of the command as long as the provided logger's level is INFO
         or lower.
         Does nothing if `logger` is not supplied.
+    shell
+         When True, the specified command will be executed through the shell.
 
     Returns
     -------
@@ -58,6 +62,7 @@ def run_subprocess_command(
         stderr=subprocess.STDOUT,
         text=True,
         bufsize=1,
+        shell=shell,
     ) as process:
         if process.stdout is not None and log_output:
             for line in process.stdout:
@@ -82,78 +87,89 @@ def run_subprocess_command(
     return True
 
 
-def log_args_help(
-        template_parser: argparse.ArgumentParser,
-        arg_parseables: list[type[ArgParseable]],
-) -> None:
-    """Write argparse help.
+@dataclass(frozen=True)
+class PythonPackage:
+    name: str
+    version: str | None = None
+    link: str | None = None
 
-    Parameters
-    ----------
-    template_parser
-        Parser to copy help description for.
-    arg_parseables
-        Arguments to add to help log message.
-    """
+    @property
+    def requirement_str(self) -> str:
+        target = self.link or self.name
 
-    help_parser = argparse.ArgumentParser(
-        prog=template_parser.prog,
-        usage=template_parser.usage,
-        description=template_parser.description,
-        epilog=template_parser.epilog,
-        formatter_class=template_parser.formatter_class,
-        prefix_chars=template_parser.prefix_chars,
-        fromfile_prefix_chars=template_parser.fromfile_prefix_chars,
-        argument_default=template_parser.argument_default,
-        conflict_handler=template_parser.conflict_handler,
-        allow_abbrev=template_parser.allow_abbrev,
-        exit_on_error=template_parser.exit_on_error,
-        add_help=True,
-    )
-    for arg_parseable in arg_parseables:
-        arg_parseable.add_arguments(help_parser)
+        if self.version is None:
+            return target
 
-    help_parser.parse_args()
+        version = self.version \
+            if ON_CLUSTER \
+            else self.version.removesuffix('+computecanada')
+        return f"{target}=={version}"
+
+    @classmethod
+    def from_requirements_txt(cls, file: Path) -> list[Self]:
+        """Create instance with requirements parsed from requirements file.
+
+        Parameters
+        ----------
+        file
+            Path to requirements file.
+
+        Raises
+        ------
+        FileNotFoundError
+            If requirements file does not exist.
+        """
+
+        if not file.is_file():
+            raise FileNotFoundError(
+                f"Requirements file not found at '{file}'."
+            )
+
+        return [
+            cls.from_requirement_str(line.strip())
+            for line in file.read_text().splitlines()
+        ]
+
+    @classmethod
+    def from_requirement_str(cls, requirement: str) -> Self:
+        if "==" in requirement:
+            parts = requirement.split("==")
+            return cls(parts[0].strip(), version=parts[1].strip())
+
+        if " @ " in requirement:
+            parts = requirement.split(" @ ")
+            return cls(parts[0].strip(), link=parts[1].strip())
+
+        raise NotImplementedError(
+            f"Unsupported requirement format: '{requirement}'."
+        )
+
+    @classmethod
+    def from_pip_list_cmd_output(cls, output: str) -> list[Self]:
+        lines = output.splitlines()
+
+        # 0-based character position of space between name and version columns
+        col_split_index = lines[1].find(" ")
+
+        return [
+            cls(
+                name=package_line[:col_split_index].strip(),
+                version=package_line[col_split_index:].strip(),
+            )
+            for package_line in lines[2:] # Skip heading lines
+        ]
 
 
-class ClusterJsonEncoder(json.JSONEncoder, ABC):
+class ClusterJsonEncoder(json.JSONEncoder):
     """JSON encoder for serializing and deserializing non-standard variables."""
 
-    @classmethod
-    def custom_encode(cls, item) -> Any | None:
-        """Virtual method that can be overridden in child classes to add
-        custom encoding logic.
-
-        Parameters
-        ----------
-        item
-            Item to attempt to encode.
-
-        Returns
-        -------
-        Any
-            Encoded item,
-            or None if item was not supported by custom encoding logic.
-        """
-        return None
-
-    @classmethod
-    def custom_decode(cls, item) -> Any | None:
-        """Virtual method that can be overridden in child classes to add
-        custom decoding logic.
-
-        Parameters
-        ----------
-        item
-            Item to attempt to decode.
-
-        Returns
-        -------
-        Any
-            Decoded item,
-            or None if item was not supported by custom decoding logic.
-        """
-        return None
+    CUSTOM_ENCODING_TYPE_NAME_TO_CALLABLE: dict[str, Callable[[str], Any]] = {
+        "Path": Path,
+        "RunnerStage": RunnerStage,
+        "Version": Version,
+        "datetime": datetime.fromisoformat,
+        "tuple": tuple,
+    }
 
     @classmethod
     def _encode(cls, item) -> Any:
@@ -170,14 +186,14 @@ class ClusterJsonEncoder(json.JSONEncoder, ABC):
             Encoded item.
         """
 
-        custom_encode = cls.custom_encode(item)
-        if custom_encode is not None:
-            return custom_encode
-
         if isinstance(item, Path):
             return {"__type__": "Path", "value": str(item)}
-        if isinstance(item, _RunnerStage):
+        if isinstance(item, RunnerStage):
             return {"__type__": "RunnerStage", "value": str(item)}
+        if isinstance(item, Version):
+            return {"__type__": "Version", "value": str(item)}
+        if isinstance(item, datetime):
+            return {"__type__": "datetime", "value": str(item.isoformat())}
         if isinstance(item, tuple):
             return {"__type__": "tuple", "value": [cls._encode(i) for i in item]}
         if isinstance(item, dict):
@@ -208,21 +224,16 @@ class ClusterJsonEncoder(json.JSONEncoder, ABC):
         """
 
         if "__type__" in item:
-            custom_decode = cls.custom_decode(item)
-            if custom_decode is not None:
-                return custom_decode
+            type_callable = cls.CUSTOM_ENCODING_TYPE_NAME_TO_CALLABLE.get(
+                item["__type__"],
+                None
+            )
+            if type_callable is not None:
+                return type_callable(item["value"])
 
-            match item["__type__"]:
-                case "Path":
-                    return Path(item["value"])
-                case "RunnerStage":
-                    return _RunnerStage(item["value"])
-                case "tuple":
-                    return tuple(item["value"])
-                case _:
-                    raise ValueError(
-                        f"Unexpected JSON custom type: '{item['__type__']}'"
-                    )
+            raise ValueError(
+                f"Unexpected JSON custom type: '{item['__type__']}'"
+            )
         return item
 
 
@@ -240,7 +251,7 @@ class EnumAction(argparse.Action):
             raise ValueError(
                 "'type' must be assigned an Enum when using EnumAction"
             )
-        if not issubclass(enum_type, enum.Enum):
+        if not issubclass(enum_type, Enum):
             raise TypeError("'type' must be an Enum when using EnumAction")
 
         # Generate choices from the Enum
@@ -275,7 +286,12 @@ class JsonSerializable(ABC):
         """
         return ClusterJsonEncoder
 
-    def to_json(self, output_json: Path) -> None:
+    def to_json(
+            self,
+            output_json: Path,
+            parents: bool = True,
+            **kwargs
+    ) -> None:
         """Write JSON file with all fields of dataclass serialized as a
         dictionary.
 
@@ -283,10 +299,22 @@ class JsonSerializable(ABC):
         ----------
         output_json
             Path to write JSON file to.
+        parents
+            Whether to create parent directory if it doesn't exist.
+        kwargs
+            Keyword arguments to pass to `json.dump`.
         """
 
+        if parents:
+            output_json.parent.mkdir(exist_ok=True, parents=True)
+
         with open(output_json, "w") as json_file:
-            json.dump(asdict(self), json_file, cls=self.json_encoder())
+            json.dump(
+                asdict(self),
+                json_file,
+                cls=self.json_encoder(),
+                **kwargs
+            )
 
     @classmethod
     def from_json(cls, input_json: Path):
@@ -310,17 +338,13 @@ class JsonSerializable(ABC):
 class ArgParseable(ABC):
     """Interface for adding argument parsing support to a dataclass."""
 
-    @staticmethod
-    def argument_prefix() -> str | None:
-        """Virtual method for adding custom prefix to arguments."""
-        return None
-
     @classmethod
     @abstractmethod
     def add_arguments(
             cls,
             parser: argparse.ArgumentParser,
             group: argparse._ArgumentGroup | None = None,
+            prefix: str | None = None,
     ) -> None:
         """Abstract method for adding arguments to an argument parser."""
         raise NotImplementedError
@@ -381,3 +405,18 @@ class ArgParseable(ABC):
 
         # noinspection argument-list
         return cls(**init_values)
+
+
+LMOD_ENV_VAR = "LMOD_CMD"
+ON_CLUSTER = LMOD_ENV_VAR in os.environ
+
+
+def staticclass(cls):
+    """Decorator to make a class static by preventing instantiation."""
+
+    def __new__(new_cls, *args, **kwargs):
+        raise TypeError(
+            f"Class {cls.__name__} is static and cannot be instantiated.")
+
+    cls.__new__ = __new__
+    return cls

@@ -1,49 +1,330 @@
 """Classes for storing data used in jobs run on a cluster."""
 
+from __future__ import annotations
+
 import argparse
 import logging
+import os
 import shutil
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import datetime
+from enum import auto, StrEnum
 from math import ceil
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar, cast, Self
 
-from cluster_utils.utils import ArgParseable, JsonSerializable
+from packaging.version import Version
+
+from cluster_utils import get_project_dir, SLURM_TMP_DIR_ENV_VAR, \
+    SLURM_ARRAY_JOB_INDEX_ENV_VAR, SBATCH_ACCOUNT_ENV_VAR, \
+    get_cluster_utils_version
+from cluster_utils._config import ClusterUtilsConfig
+from cluster_utils.utils import ArgParseable, JsonSerializable, staticclass
+from cluster_utils.utils.io import sanitize_name
+from cluster_utils.utils.venv import get_project_version
 
 logger = logging.getLogger(Path(__file__).name)
 
 
+class SlurmJobType(StrEnum):
+    SINGLE = auto()
+    """Run the job as a single job."""
+    ARRAY = auto()
+    """Run the job as an array job."""
+
+
+class SlurmDependencyType(StrEnum):
+    AFTER = "after"
+    """After the specified jobs start or are cancelled 
+    and 'time' in minutes from job start or cancellation happens, 
+    this job can begin execution. If no 'time' is given 
+    then there is no delay after start or cancellation."""
+    AFTER_ANY = "afterany"
+    """This job can begin execution after the specified jobs have terminated. 
+    This is the default dependency type."""
+    AFTER_BURST_BUFFER = "afterburstbuffer"
+    """This job can begin execution after the specified jobs have terminated 
+    and any associated burst buffer stage out operations have completed."""
+    AFTER_CORR = "aftercorr"
+    """A task of this job array can begin execution 
+    after the corresponding task ID in the specified job 
+    has completed successfully (ran to completion with an exit code of zero). 
+    If the specified job is not an array, this is treated the same as afterok.
+    """
+    AFTER_NOT_OK = "afternotok"
+    """This job can begin execution after the specified jobs 
+    have terminated in some failed state 
+    (non-zero exit code, node failure, timed out, etc). 
+    This job must be submitted while the specified job is still active 
+    or within MinJobAge seconds after the specified job has ended. 
+    If the dependent job ID is not found and is on the same cluster 
+    as the job submission, the job is rejected. If the dependent job ID 
+    is not found and is on a different cluster from the job submission, 
+    the dependency is marked as failed."""
+    AFTER_OK = "afterok"
+    """This job can begin execution after the specified jobs have 
+    successfully executed (ran to completion with an exit code of zero). 
+    This job must be submitted while the specified job is still active 
+    or within MinJobAge seconds after the specified job has ended. 
+    If the dependent job ID is not found and is on the same cluster 
+    as the job submission, the job is rejected. If the dependent job ID 
+    is not found and is on a different cluster from the job submission, 
+    the dependency is marked as failed."""
+    SINGLETON = "singleton"
+    """This job can begin execution after any previously launched jobs 
+    sharing the same job name and user have terminated. 
+    In other words, only one job by that name and owned by that user 
+    can be running or suspended at any point in time."""
+
+
+# noinspection incorrect-docstring,shadowing-builtins
+def add_argument_to_parser(
+        parser: argparse.ArgumentParser,
+        group: argparse._ArgumentGroup | None = None,
+        prefix: str | None = None,
+        *name_or_flags,
+        **kwargs,
+ ) -> argparse.Action:
+    """Wrapper around argparse `add_argument()` method with support for
+    the following optional functionality:
+    - Add arguments to group
+    - Add prefix to each name_or_flag (as long as flag starts with '--')
+
+    For documentation of parameters not listed below,
+    see `argparse.ArgumentParser.add_arguments()` method
+
+    Parameters
+    ----------
+    parser
+        Parser to add arguments to.
+    group
+        Optional argument group to add arguments to.
+    prefix
+        (Optional) Prefix to prepend to flags.
+    """
+
+    target = group if group is not None else parser
+    if prefix:
+        name_or_flags = [
+            n[:2] + prefix + "-" + n[2:] if n.startswith("--")
+            else prefix + "-" + n
+            for n in name_or_flags
+            if (n.startswith("--") or not n.startswith("-"))
+        ]
+
+    return target.add_argument(
+        *name_or_flags,
+        **kwargs
+    )
+
+
 @dataclass(frozen=True)
-class Input(ArgParseable, JsonSerializable):
-    """Base class for storing input data.
+class SlurmDependency:
+    """Dependency for a Slurm job.
 
     Attributes
     ----------
-    input_path
-        Path to file/directory containing input.
+    dependency_type
+        What type of dependency to require.
+        See `SlurmDependencyType` for explanations of types.
+    job_ids
+        Which job IDs this dependency applies to.
     """
 
-    input_path: Path
+    dependency_type: SlurmDependencyType
+    job_ids: tuple[int, ...] | None
+
+    def __post_init__(self) -> None:
+        if (self.dependency_type == SlurmDependencyType.SINGLETON
+                and self.job_ids is not None):
+            raise ValueError(
+                "`job_ids` not supported for singleton slurm dependency."
+            )
+        if (self.dependency_type != SlurmDependencyType.SINGLETON
+                and self.job_ids is None):
+            raise ValueError(
+                "`job_ids` required for non-singleton slurm dependency."
+            )
+
+    def as_flag_value(self) -> str:
+        if self.dependency_type == SlurmDependencyType.SINGLETON:
+            return self.dependency_type
+
+        if self.job_ids is None:
+            raise ValueError(
+                "`job_ids` required for non-singleton slurm dependency."
+            )
+        return (
+            f"{self.dependency_type}:{':'.join([str(j) for j in self.job_ids])}"
+        )
+
+
+@dataclass(frozen=True)
+class SlurmDependencies:
+    """Dependencies for a Slurm job.
+
+    Attributes
+    ----------
+    dependencies
+        Dependencies.
+    require_all_dependencies
+        When true, all dependencies must be satisfied.
+        Otherwise, any dependency may be satisfied.
+    """
+
+    dependencies: tuple[SlurmDependency, ...]
+    require_all_dependencies: bool = True
+
+    def as_flag_value(self) -> str:
+        """Create slurm dependency flag."""
+        sep = "," if self.require_all_dependencies else "?"
+        return sep.join([d.as_flag_value() for d in self.dependencies])
+
+
+@staticclass
+class SlurmJob(ABC):
+    @classmethod
+    @abstractmethod
+    def job_name(cls) -> str:
+        """Name of job. Will be used in file system and logs."""
+        pass
 
     @classmethod
-    def add_arguments(
+    @abstractmethod
+    def slurm_job_name(cls) -> str:
+        """Name of Slurm job. Will be shown in slurm job displays."""
+        pass
+
+    @classmethod
+    @abstractmethod
+    def default_batch_size(cls) -> int:
+        """Default number of inputs to batch together if an override is not
+        provided on the command line.
+        """
+        pass
+
+    @classmethod
+    @abstractmethod
+    def default_memory(cls) -> str:
+        """Default RAM to allocate if an override is not
+        provided on the command line.
+        """
+        pass
+
+    @classmethod
+    @abstractmethod
+    def default_time(cls) -> str:
+        """Default runtime to allocate if an override is not
+        provided on the command line.
+        """
+        pass
+
+    @classmethod
+    @abstractmethod
+    def default_cpus_per_task(cls) -> int:
+        """Default number of CPUs to allocate if an override is not
+        provided on the command line.
+        """
+        return 1
+
+    @classmethod
+    @abstractmethod
+    def gpus(cls) -> str | None:
+        """Optional type and number of GPUs to allocate.
+
+        The function `utils.slurm.get_gpus_for_cluster()` can be helpful
+        for finding valid GPUs on cluster to select from.
+        """
+        return None
+
+    @classmethod
+    @abstractmethod
+    def job_type(cls) -> SlurmJobType:
+        """Type of slurm job to submit."""
+        return SlurmJobType.ARRAY
+
+    @classmethod
+    @abstractmethod
+    def arg_prefix(cls) -> str | None:
+        """Optional prefix to add to command line arguments for slurm params.
+
+        Helpful when defining more than one SlurmJob in project, allowing
+        assignment of custom slurm params to each job type from command line.
+        """
+        return None
+
+    @classmethod
+    @abstractmethod
+    def job_dependencies(cls) -> dict[type[SlurmJob], SlurmDependencyType]:
+        """Mapping between jobs that this job depends on and the nature
+        of the dependency.
+        """
+        return {}
+
+    @classmethod
+    @abstractmethod
+    def require_all_dependencies(cls) -> bool:
+        """When true, all dependencies must be satisfied.
+        Otherwise, any dependency may be satisfied.
+        """
+        return True
+
+    @classmethod
+    @abstractmethod
+    def compute_job_args(cls) -> list[str] | None:
+        """Additional command line arguments to pass to compute job."""
+        return None
+
+    @classmethod
+    @abstractmethod
+    def get_missing_output_input_files(
             cls,
-            parser: argparse.ArgumentParser,
-            group: argparse._ArgumentGroup | None = None,
-    ) -> None:
-        prefix = cls.argument_prefix()
-        target = group if group is not None else parser
-        target.add_argument(
-            *(["-i"] if not prefix else [] + [
-                f"--{prefix}-input-path" if prefix else "--input-path",
-            ]),
-            dest="input_path",
-            help="Path to input(s). "
-                 "See README.md for explanation of valid inputs.",
-            type=Path,
-        )
+            run_paths: RunPaths,
+    ) -> list[Path]:
+        """Identify all input files that do not have a corresponding output
+        file.
+
+        The `get_missing_output_input_files()` method of `RunPaths` can
+        be very helpful here.
+
+        Parameters
+        ----------
+        run_paths
+            Path for the run.
+
+        Returns
+        -------
+        list[Path]
+            Paths to input files that need to be run through this job.
+        """
+        return run_paths.get_missing_output_input_files()
+
+    @classmethod
+    @abstractmethod
+    def pre_initialize(cls, paths: ComputePaths) -> bool:
+        return True
+
+    @classmethod
+    @abstractmethod
+    def post_initialize(cls, paths: ComputePaths) -> bool:
+        return True
+
+    @classmethod
+    @abstractmethod
+    def perform_computations(cls, paths: ComputePaths) -> bool:
+        return True
+
+    @classmethod
+    @abstractmethod
+    def pre_post_process(cls, paths: ComputePaths) -> bool:
+        return True
+
+    @classmethod
+    @abstractmethod
+    def post_post_process(cls, paths: ComputePaths) -> bool:
+        return True
 
 
 @dataclass(frozen=True)
@@ -52,8 +333,6 @@ class SlurmParams(ArgParseable, JsonSerializable):
 
     Attributes
     ----------
-    account
-        Digital Research Alliance of Canada account to charge usage to.
     batch_size
         How many inputs to batch into each slurm job.
     cpus_per_task
@@ -66,155 +345,357 @@ class SlurmParams(ArgParseable, JsonSerializable):
 
     DEFAULT_CPUS_PER_TASK = 1
 
-    account: str
     batch_size: int
     memory: str
     time: str
-
     cpus_per_task: int = DEFAULT_CPUS_PER_TASK
+    gpus: str | None = None
 
-    @staticmethod
-    def read_account_from_file(account_file: Path) -> str | None:
-        """Parse an account from a plain-text file containing the account.
+    job: ClassVar[type[SlurmJob]]
 
-        Parameters
-        ----------
-        account_file
-            Path to a plain-text file containing an account.
+    def build_array_job_command(
+            self,
+            paths: LoginPaths,
+            wrap_args: list[str],
+            dependencies: SlurmDependencies | None = None,
+    ) -> list[str] | None:
+        """Submit a slurm array job to handle the compute portion of the job."""
 
-        Returns
-        -------
-        str | None
-            The account if the file exists, or None if not.
-        """
-        if not account_file.is_file():
+        remaining_input_files = self.job.get_missing_output_input_files(
+            paths.run_paths,
+        )
+        if len(remaining_input_files) <= 0:
             return None
 
-        account = open(account_file).read().strip()
-        return account
+        ArrayJobData.write_array_job_data(
+            paths.attempt_paths.get_array_job_data_dir_for_job(self.job),
+            remaining_input_files,
+            self.batch_size,
+        )
+        max_array_index = ArrayJobData.find_greatest_array_job_index(
+            paths.attempt_paths.get_array_job_data_dir_for_job(self.job),
+        )
+        if max_array_index is None:
+            raise ValueError(
+                f"{remaining_input_files} inputs remaining "
+                f"but failed to find max array index."
+            )
+
+        logger.info(
+            "Creating array job command for %s inputs "
+            "grouped into %s array jobs...",
+            len(remaining_input_files),
+            max_array_index + 1,
+        )
+        log_file = paths.attempt_paths.get_job_log_file_path(self.job)
+        args = [
+            "sbatch",
+            f"--job-name={self.job.slurm_job_name()}",
+            f"--account={paths.project_paths.account}",
+            f"--cpus-per-task={self.cpus_per_task}",
+            f"--mem={self.memory}",
+            f"--time={self.time}",
+            f"--array=0-{max_array_index}",
+            f"--output={log_file}",
+            f"--error={log_file}",
+            "--parsable",
+            "--wait",
+            f"--wrap={' '.join(wrap_args)}",
+        ]
+        if self.gpus is not None:
+            args.append(f"--gpus={self.gpus}")
+        if dependencies:
+            args.append(f"--dependency={dependencies.as_flag_value()}")
+
+        return args
+
+    @classmethod
+    def create_subclass_from_job(cls, job: type[SlurmJob]) -> type[SlurmParams]:
+        return cast(
+            type[SlurmParams],
+            type(
+                job.job_name().title(),
+                (cls,),
+                {"job": job}
+            )
+        )
 
     @classmethod
     def add_arguments(
             cls,
             parser: argparse.ArgumentParser,
             group: argparse._ArgumentGroup | None = None,
+            prefix: str | None = None,
     ) -> None:
-        prefix = cls.argument_prefix()
-        target = group if group is not None else parser.add_argument_group(
+        group = group or parser.add_argument_group(
+            f"{cls.job.job_name().replace("_", " ").title()} "
             "Slurm Parameters",
-            "Parameters used for Slurm job submission."
+            "Parameters used for Slurm job submission of "
+            f"{cls.job.job_name().replace("_", " ")} job."
         )
-        target.add_argument(
-            "--account",
-            dest="account",
-            help=f"(Optional) Digital Research Alliance of Canada account to "
-                 f"charge usage to. "
-                 f"When not supplied, attempts to find value in account file.",
-            type=str,
-        )
-        target.add_argument(
-            f"--{prefix}-batch-size" if prefix else "--batch-size",
-            f"--{prefix}-batch" if prefix else "--batch",
+        prefix = prefix or cls.job.arg_prefix()
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--batch-size", "--batch",
             dest="batch_size",
             help="(Optional) How many inputs to batch into each slurm job. "
                  "When not supplied, uses default batch size.",
             type=int,
         )
-        target.add_argument(
-            f"--{prefix}-cpus-per-task" if prefix else "--cpus-per-task",
-            f"--{prefix}-cpus" if prefix else "--cpus",
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--cpus-per-task", "--cpus",
             dest="cpus_per_task",
             help="(Optional) How many CPUs to allocate for each slurm job. "
-                 "When not supplied, uses default of "
-                 f"{cls.DEFAULT_CPUS_PER_TASK}.",
+                 "When not supplied, uses default CPU allocation.",
             type=int,
-            default=cls.DEFAULT_CPUS_PER_TASK,
         )
-        target.add_argument(
-            f"--{prefix}-memory" if prefix else "--memory",
-            f"--{prefix}-mem" if prefix else "--mem",
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--memory", "--mem",
             dest="memory",
             help="(Optional) Amount of memory to allocate for each slurm job. "
-                 "When not supplied, uses default memory.",
+                 "When not supplied, uses default memory allocation.",
             type=str,
         )
-        target.add_argument(
-            f"--{prefix}-time" if prefix else "--time",
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--time",
             dest="time",
             help="(Optional) Amount of time to allocate for each slurm job. "
-                 "When not supplied, uses default time.",
+                 "When not supplied, uses default time allocation.",
             type=str,
+        )
+
+    @classmethod
+    def from_args(
+            cls,
+            args: argparse.Namespace,
+            **fallbacks: Any,
+    ) -> Self:
+        fallbacks.setdefault("batch_size", cls.job.default_batch_size())
+        fallbacks.setdefault("memory", cls.job.default_memory())
+        fallbacks.setdefault("time", cls.job.default_time())
+        fallbacks.setdefault("cpus_per_task", cls.job.default_cpus_per_task())
+        fallbacks.setdefault("gpus", cls.job.gpus())
+        arg_parseable: ArgParseable = super()
+        return arg_parseable.from_args(
+            args,
+            **fallbacks,
         )
 
 
 @dataclass(frozen=True)
-class Paths(ArgParseable, JsonSerializable, ABC):
-    """Base class for storing paths used in a run.
+class AttemptMetadata(JsonSerializable):
+    """Metadata for an attempt of a run.
 
     Attributes
     ----------
+    cluster_utils_version
+        Version of this package that was used for the attempt.
+    project_version
+        Version of the project using this package that was used for the attempt.
+    additional_versions
+        Any additional versions relevant to the program.
+    start_time
+        The datetime that this attempt was started at.
+    """
+
+    project_version: Version
+    cluster_utils_version: Version = get_cluster_utils_version()
+    additional_versions: frozendict[str, str] = field(
+        default_factory=frozendict
+    )
+    start_time: datetime = datetime.now()
+
+    # noinspection unreachable-code
+    def __post_init__(self):
+        if isinstance(self.additional_versions, dict):
+            object.__setattr__(
+                self, "additional_versions",
+                frozendict(self.additional_versions)
+            )
+
+        # Truncate microseconds
+        object.__setattr__(
+            self, "start_time",
+            self.start_time.replace(microsecond=0)
+        )
+
+    @classmethod
+    def from_config(cls, config: ClusterUtilsConfig, project_dir: Path) -> Self:
+        return cls(
+            project_version=get_project_version(project_dir),
+            additional_versions=config.general_config.additional_versions,
+        )
+
+
+@dataclass(frozen=True)
+class RunMetadata(JsonSerializable):
+    cluster_utils_version_start: Version
+    cluster_utils_version_end: Version
+    project_version_start: Version
+    project_version_end: Version
+    additional_versions_start: frozendict[str, str]
+    additional_versions_end: frozendict[str, str]
+    start_time: datetime
+    end_time: datetime
+
+    @property
+    def is_cluster_utils_version_constant(self) -> bool:
+        """Whether the same version of ClusterUtils was used across
+        all attempts."""
+        return self.cluster_utils_version_start == self.cluster_utils_version_end
+
+    @property
+    def is_project_version_constant(self) -> bool:
+        """Whether the same version of the project was used across
+        all attempts."""
+        return self.project_version_start == self.project_version_end
+
+    @property
+    def additional_versions_names(self):
+        start_names = set(self.additional_versions_start.keys())
+        end_names = set(self.additional_versions_end.keys())
+        if len(start_names.symmetric_difference(end_names)) > 0:
+            raise KeyError(
+                "Additional versions should have identical keys "
+                f"between start and end. Got:"
+                f"\n\tStart: {sorted(start_names)}"
+                f"\n\tEnd: {sorted(end_names)}"
+            )
+
+        return sorted(start_names)
+
+    @property
+    def is_additional_versions_constant(self) -> bool:
+        """Whether the same version of all additional versions was used across
+        all attempts."""
+
+        for name in self.additional_versions_names:
+            if self.additional_versions_start[name] != self.additional_versions_end[name]:
+                return False
+
+        return True
+
+    def to_human_readable_dict(self) -> dict[str, Any]:
+        cluster_utils_version = {
+            "start": str(self.cluster_utils_version_start),
+            "end": str(self.cluster_utils_version_end),
+        } if (self.cluster_utils_version_start
+              != self.cluster_utils_version_end) \
+            else str(self.cluster_utils_version_end)
+
+        project_version = {
+            "start": str(self.project_version_start),
+            "end": str(self.project_version_end),
+        } if (self.project_version_start
+              != self.project_version_end) \
+            else str(self.project_version_end)
+
+        return {
+            "start_time": self.start_time.isoformat(),
+            "end_time": self.end_time.isoformat(),
+            "cluster_utils_version": cluster_utils_version,
+            "project_version": project_version,
+            **{
+                name: {
+                    "start": self.additional_versions_start[name],
+                    "end": self.additional_versions_end[name],
+                } if self.additional_versions_start[name]
+                     != self.additional_versions_end[name]
+                else str(self.additional_versions_end[name])
+                for name in self.additional_versions_names
+            }
+        }
+
+
+    @classmethod
+    def from_attempt_metadatas(
+            cls,
+            metadatas: Iterable[AttemptMetadata]
+    ) -> Self:
+        """Create instance from attempt metadatas."""
+
+        cluster_versions = {m.cluster_utils_version for m in metadatas}
+        project_versions = {m.project_version for m in metadatas}
+        additional_versions: dict[str, set[str]] = {}
+        for metadata in metadatas:
+            for name, version in metadata.additional_versions.items():
+                additional_versions.setdefault(name, set()).add(version)
+
+        additional_versions_start: dict[str, str] = {}
+        additional_versions_end: dict[str, str] = {}
+        for name, versions in additional_versions.items():
+            additional_versions_start[name] = min(versions)
+            additional_versions_end[name] = max(versions)
+
+        return cls(
+            cluster_utils_version_start=min(cluster_versions),
+            cluster_utils_version_end=max(cluster_versions),
+            project_version_start=min(project_versions),
+            project_version_end=max(project_versions),
+            additional_versions_start=frozendict(
+                additional_versions_start
+            ),
+            additional_versions_end=frozendict(
+                additional_versions_end
+            ),
+            start_time=min([m.start_time for m in metadatas]),
+            end_time=datetime.now().replace(microsecond=0),
+        )
+
+
+@dataclass(frozen=True)
+class ProjectPaths(ArgParseable, JsonSerializable):
+    """Paths for the project.
+
+    Attributes
+    ----------
+    account
+        Digital Research Alliance of Canada account to charge Slurm usage to.
+    project_name
+        Name of the project.
     project_dir
         Path to root directory of project.
     scratch_dir
         Path to root directory of scratch file system for a user.
-    run_dir
-        Path to root directory of the current run.
-    run_name
-        Name of the current run.
-    current_attempt_index
-        1-based index of the current attempt.
+    home_dir
+        Path to root directory of home file system for a user.
     """
 
+    account: str
+    project_name: str
     project_dir: Path
     scratch_dir: Path
-    run_dir: Path
-    run_name: str
-    current_attempt_index: int
+    home_dir: Path
 
-    ATTEMPT_DIR_PREFIX = "attempt_"
-
-    PATHS_JSON_NAME = "paths.json"
-    SLURM_PARAMS_JSON_NAME = "slurm_params.json"
-
-    #region Abstract Properties
-    @classmethod
-    @abstractmethod
-    def project_name(cls) -> str:
-        """Abstract method for specifying the name of the project."""
-        pass
+    HOME_ENV_VAR = "HOME"
+    SCRATCH_ENV_VAR = "SCRATCH"
 
     @property
-    @abstractmethod
-    def runner_module_path(self) -> str:
-        """Abstract property for specifying the module path to the runner
-        script."""
-        pass
-    #endregion
-
-    #region Project Directory
-    @property
-    def account_file(self):
-        """Default path to the account file for this project."""
-        return self.project_dir / ".account.txt"
+    def pyproject_toml(self) -> Path:
+        """TOML file containing configuration options for project."""
+        return self.project_dir / "pyproject.toml"
 
     @property
     def src_dir(self) -> Path:
-        """Source directory of Reseek project."""
+        """Source directory of project."""
         return self.project_dir / "src"
 
-
-    @property
-    def cluster_compute_shell_script(self) -> Path:
-        """Path to shell script for initializing environment on compute node."""
-        return self.src_dir / "compute.sh"
-    #endregion
-
-    #region Scratch Directory
     @property
     def scratch_project_dir(self) -> Path:
         """Root directory where project files will be saved on the scratch file
         system."""
-        return self.scratch_dir / self.project_name()
+        return self.scratch_dir / self.project_name
 
     @property
     def runs_root_dir(self) -> Path:
@@ -222,70 +703,131 @@ class Paths(ArgParseable, JsonSerializable, ABC):
         return self.scratch_project_dir / "runs"
 
     @property
-    def run_attempts_dir(self) -> Path:
-        """Root directory where attempts for the current run will be saved."""
-        return self.run_dir / "attempts"
+    def home_cache_dir(self) -> Path:
+        return self.home_dir / ".cache"
 
-    @property
-    def current_attempt_dir(self) -> Path:
-        """Directory of current attempt."""
-        return (self.run_attempts_dir
-                / f"{self.ATTEMPT_DIR_PREFIX}{self.current_attempt_index}")
+    @classmethod
+    def add_arguments(
+            cls,
+            parser: argparse.ArgumentParser,
+            group: argparse._ArgumentGroup | None = None,
+            prefix: str | None = None,
+    ) -> None:
+        group = group or parser.add_argument_group(
+            "Project Paths",
+            "Paths for this project.",
+        )
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--account",
+            help=f"(Optional) Digital Research Alliance of Canada account to "
+                 f"charge usage to. "
+                 f"When not supplied, attempts to find value "
+                 f"in pyproject.toml or environment.",
+            type=str,
+        )
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--project-dir",
+            dest="project_dir",
+            help="(Optional) Path to project directory. "
+                 "When not supplied, inferred from relative file structure.",
+            type=Path,
+            default=get_project_dir(),
+        )
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--scratch-dir",
+            dest="scratch_dir",
+            help="(Optional) Path to scratch directory on cluster. "
+                 "When not supplied, retrieved from environment.",
+            type=Path,
+            default=os.getenv(cls.SCRATCH_ENV_VAR),
+        )
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--home-dir",
+            dest="home_dir",
+            help="(Optional) Path to home directory on cluster. "
+                 "When not supplied, retrieved from environment.",
+            type=Path,
+            default=os.getenv(cls.HOME_ENV_VAR),
+        )
 
-    @property
-    def logs_dir(self) -> Path:
-        """Directory where log files will be written to for this attempt."""
-        return self.current_attempt_dir / "logs"
+    @classmethod
+    def from_custom_args(
+            cls,
+            args: argparse.Namespace,
+            **fallbacks: Any,
+    ) -> Self:
+        if not args.scratch_dir:
+            raise argparse.ArgumentError(
+                None,
+                f"Could not find '{cls.SCRATCH_ENV_VAR}' in "
+                f"environment. '--scratch-dir' flag must be provided."
+            )
 
-    @property
-    def login_background_log_file(self) -> Path:
-        """Log file where background logging will be written to."""
-        return self.logs_dir / f"{self.project_name()}-login.log"
+        if not args.home_dir:
+            raise argparse.ArgumentError(
+                None,
+                f"Could not find '{cls.HOME_ENV_VAR}' in environment. "
+                "'--home-dir' flag must be provided."
+            )
 
-    @property
-    def compute_log_file(self) -> Path:
-        """Log file where compute logging will be written to."""
-        return self.logs_dir / f"{self.project_name()}-compute-%A_%a.log"
+        account: str | None = getattr(args, "account", None)
 
-    @property
-    def attempt_array_job_data_dir(self) -> Path:
-        """Directory of array job data for the current attempt."""
-        return self.current_attempt_dir / "array_job_data"
+        # Use value from pyproject.toml
+        if not account:
+            # Create placeholder instance to allow access to paths
+            tmp = cls.from_args(args, account="PLACEHOLDER", **fallbacks)
+            config = ClusterUtilsConfig.from_toml(tmp.pyproject_toml)
+            account = config.general_config.default_account
 
-    @property
-    def attempt_params_dir(self) -> Path:
-        """Directory where parameter for the current attempt will be saved."""
-        return self.current_attempt_dir / "params"
+        # Try getting account from environment variable
+        if not account:
+            account = os.getenv(SBATCH_ACCOUNT_ENV_VAR)
 
-    @property
-    def attempt_paths_json(self) -> Path:
-        """JSON file to write path data for the current attempt to."""
-        return self.attempt_params_dir / self.PATHS_JSON_NAME
+        if not account:
+            raise RuntimeError(
+                "Account file not found. "
+                "'--account' flag must be provided."
+            )
 
-    @property
-    def attempt_slurm_params_json(self) -> Path:
-        """JSON file to write slurm parameters for the current attempt to."""
-        return self.attempt_params_dir / self.SLURM_PARAMS_JSON_NAME
+        return cls.from_args(args, account=account, **fallbacks)
+
+
+@dataclass(frozen=True)
+class RunPaths(ArgParseable, JsonSerializable):
+    """Paths of a run.
+
+    Attributes
+    ----------
+    run_name
+        Name of the current run.
+    run_dir
+        Path to root directory of the current run.
+    input_path
+        Path to input to perform run on.
+    """
+
+    run_name: str
+    run_dir: Path
+    input_path: Path | None = None
+
+    SLURM_PARAMS_JSON_SUFFIX = "_slurm_params.json"
 
     @property
     def input_dir(self) -> Path:
         """Directory containing input files for the current run."""
         return self.run_dir / "input"
-
-    @property
-    def run_params_dir(self) -> Path:
-        """Directory where parameters for the current run will be saved."""
-        return self.run_dir / ".params"
-
-    @property
-    def run_paths_json(self) -> Path:
-        """JSON file to write path data for the current run to."""
-        return self.run_params_dir / self.PATHS_JSON_NAME
-
-    @property
-    def run_slurm_params_json(self) -> Path:
-        """JSON file to write slurm parameters for the current run to."""
-        return self.run_params_dir / self.SLURM_PARAMS_JSON_NAME
 
     @property
     def output_dir(self) -> Path:
@@ -295,80 +837,135 @@ class Paths(ArgParseable, JsonSerializable, ABC):
     @property
     def results_dir(self) -> Path:
         """Directory where results for the current run will be saved."""
-        return self.run_dir / "results"
-    #endregion
+        return self.run_dir / f"{self.run_name}-results"
 
-    def initialize_run_minimal(self) -> None:
-        """Perform minimal run file structure initialization."""
+    @property
+    def run_metadata_results_json(self) -> Path:
+        """JSON file containing metadata for the entire run."""
+        return self.results_dir / "run_metadata.json"
 
-        if not self.run_dir.is_dir():
-            self._initialize_run_dir()
+    @property
+    def params_dir(self) -> Path:
+        """Directory where parameters for the current run will be saved."""
+        return self.run_dir / ".params"
 
-        self._initialize_attempt_dir()
+    @property
+    def project_paths_json(self) -> Path:
+        """JSON file to write project path data for the current run to."""
+        return self.params_dir / "project_paths.json"
 
-        logger.info(
-            f"Performing attempt {self.current_attempt_index} of run "
-            f"found at '{self.run_dir}'."
-        )
+    @property
+    def run_paths_json(self) -> Path:
+        """JSON file to write run path data for the current run to."""
+        return self.params_dir / "run_paths.json"
 
-    @abstractmethod
-    def initialize_run_full(self, *args, **kwargs) -> None:
-        """Perform full run file structure initialization."""
-        pass
+    @property
+    def cluster_utils_wheelhouse(self) -> Path:
+        return self.params_dir / "cluster_utils_wheelhouse"
 
-    def initialize_params_dirs(
-            self,
-            param_to_run_json_path: dict[JsonSerializable, Path],
-            param_to_attempt_json_path: dict[JsonSerializable, Path],
-    ) -> None:
-        """Write param JSON files."""
+    @property
+    def attempts_dir(self) -> Path:
+        """Root directory where attempts for the current run will be saved."""
+        return self.run_dir / "attempts"
 
-        if self.current_attempt_index == 1:
-            self.run_params_dir.mkdir(parents=True, exist_ok=True)
-            for param, json_path in param_to_run_json_path.items():
-                param.to_json(json_path)
+    def build_slurm_params_json_path(self, job_name: str) -> Path:
+        """JSON file to write slurm parameters for the current run to."""
 
-        self.attempt_params_dir.mkdir(parents=True, exist_ok=True)
-        for param, json_path in param_to_attempt_json_path.items():
-            param.to_json(json_path)
+        return (self.params_dir /
+                (sanitize_name(job_name) + self.SLURM_PARAMS_JSON_SUFFIX))
 
-    def write_missing_results_array_job_data(
-            self,
-            batch_size: int
-    ) -> list[Path]:
-        """Write array job data for current attempt based on inputs that are
-        still missing an associated output file.
+    def get_output_dir_for_job(self, job: type[SlurmJob]) -> Path:
+        return self.output_dir / job.job_name()
+
+    def initialize_run_dir(self) -> None:
+        """Initialize run directory."""
+
+        logger.debug("Initializing run directory...")
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        logger.debug("Run directory initialized!")
+
+    @staticmethod
+    def _get_stem_of_path_with_features(
+            path: Path,
+            name_suffix: str | None = None,
+            file_extension: str | None = None
+    ) -> str | None:
+        """Get the stem of a path that has the specified name suffix and
+        file extension, with these features removed.
 
         Parameters
         ----------
-        batch_size
-            Number of input files to batch together into each array job.
+        path
+            Path to get stem of.
+        name_suffix
+            (Optional) Expected suffix at end of file name but before first
+            file extension.
+        file_extension
+            (Optional) Expected file extension.
+            Treats outputs as directories if None (default).
+
+        Returns
+        -------
+        str | None
+            Stem of path with name suffix and file extension removed,
+            or None if path doesn't have expected name suffix or file extension.
         """
 
-        return ArrayJobData.write_array_job_data(
-            self.attempt_array_job_data_dir,
-            self.get_missing_output_input_files(file_suffix=".tsv"),
-            batch_size,
-        )
+        if file_extension:
+            if not path.is_file():
+                return None
+
+            core_name = path.stem \
+                if len(path.suffixes) == 0 \
+                else path.name.split(path.suffixes[0])[0]
+
+            if path.name.removeprefix(core_name) != file_extension:
+                return None
+        else:
+            if not path.is_dir():
+                return None
+
+            core_name = path.stem
+
+        if name_suffix and not core_name.endswith(name_suffix):
+            return None
+
+        if name_suffix:
+            core_name = core_name.removesuffix(name_suffix)
+
+        return core_name
 
     def get_missing_output_input_files(
             self,
             input_dir: Path | None = None,
+            input_name_suffix: str | None = None,
+            input_file_extension: str | None = None,
             output_dir: Path | None = None,
-            file_suffix: str | None = None,
+            output_name_suffix: str | None = None,
+            output_file_extension: str | None = None,
     ) -> list[Path]:
         """Get paths to input files that have not been processed yet.
 
         Parameters
         ----------
         input_dir
-            Path to input directory. When not supplied, defaults to root
-            input directory for the run.
+            (Optional) Path to input directory.
+            When not supplied, defaults to root input directory for the run.
+        input_name_suffix
+            (Optional) Suffix at the end of an input file's name,
+            but before the first file extension, if any.
+        input_file_extension
+            (Optional) Extension of input files.
+            Treats inputs as directories if None (default).
         output_dir
-            Path to output directory. When not supplied, defaults to root
-            output directory for the run.
-        file_suffix
-            Suffix of output files, or None if output are directories.
+            (Optional) Path to output directory.
+            When not supplied, defaults to root output directory for the run.
+        output_name_suffix
+            (Optional) Suffix at the end of an output file's name,
+            but before the first file extension, if any.
+        output_file_extension
+            (Optional) Extension of output files.
+            Treats outputs as directories if None (default).
 
         Returns
         -------
@@ -383,185 +980,33 @@ class Paths(ArgParseable, JsonSerializable, ABC):
 
         completed_ids = list()
         if output_dir.is_dir():
-            for path in sorted(output_dir.iterdir()):
-                if file_suffix:
-                    if not path.is_file():
-                        continue
-
-                    path_id = path.stem \
-                        if len(path.suffixes) == 0 \
-                        else path.name.split(path.suffixes[0])[0]
-                    path_full_suffix = path.name.removeprefix(path_id)
-                    if path_full_suffix == file_suffix:
-                        completed_ids.append(path_id)
-                else:
-                    if not path.is_dir():
-                        continue
-
-                    completed_ids.append(path.stem)
+            for output_path in sorted(output_dir.iterdir()):
+                output_id = self._get_stem_of_path_with_features(
+                    output_path,
+                    output_name_suffix,
+                    output_file_extension
+                )
+                if output_id is not None:
+                    completed_ids.append(output_id)
 
         incomplete_paths = []
         for input_path in sorted(input_dir.iterdir()):
-            input_id = input_path.stem \
-                if len(input_path.suffixes) == 0 \
-                else input_path.name.split(input_path.suffixes[0])[0]
-
+            input_id = self._get_stem_of_path_with_features(
+                input_path,
+                input_name_suffix,
+                input_file_extension
+            )
             if input_id not in completed_ids:
                 incomplete_paths.append(input_path)
+
         return sorted(incomplete_paths)
 
-    def _initialize_run_dir(self) -> None:
-        """Initialize run directory."""
-        self.run_dir.mkdir(parents=True, exist_ok=True)
+    def initialize_output_dir(self) -> None:
+        """Create output directory."""
 
-    def _initialize_attempt_dir(self) -> None:
-        """Initialize current attempt directory."""
-        self.run_attempts_dir.mkdir(parents=True, exist_ok=True)
-        self.current_attempt_dir.mkdir(parents=True)
-        self.logs_dir.mkdir(parents=True)
-
-    @classmethod
-    def construct_runs_root_dir(cls, scratch_dir: Path) -> Path:
-        """Hacky way to bypass creating instance to get access to paths.
-
-        Parameters
-        ----------
-        scratch_dir
-            Path to root directory of scratch file system.
-
-        Returns
-        -------
-        Path
-            Path to root directory where runs are saved.
-        """
-
-        return scratch_dir / cls.project_name() / "runs"
-
-    @classmethod
-    def construct_attempts_dir(cls, run_dir: Path) -> Path:
-        """Hacky way to bypass creating instance to get access to paths.
-
-        Parameters
-        ----------
-        run_dir
-            Path to root directory where runs are saved.
-
-        Returns
-        -------
-        Path
-            Path to directory where attempts for the current run are saved.
-        """
-
-        return run_dir / "attempts"
-
-    @classmethod
-    def from_args(cls, args: argparse.Namespace, **fallbacks: Any):
-        run_dir: Path | None = getattr(args, "run_dir", None)
-        input_path: Path | None = getattr(args, "input_path", None)
-
-        if (run_dir is None) == (input_path is None):
-            raise ValueError(
-                "Invalid command line arguments. "
-                "Must supply exactly one of '--run-dir' and '--input-path'."
-            )
-
-        if run_dir is not None:
-            if args.run_name:
-                raise ValueError(
-                    "Invalid command line arguments. "
-                    "Cannot use '--run-name' when '--run-dir' is supplied."
-                )
-            if not run_dir.is_dir():
-                raise NotADirectoryError(
-                    "Path passed with '--run-dir' must be a path to a run that "
-                    "was already created. Use '--input-path' to create run."
-                )
-            return cls.from_previous_run_dir(args, run_dir, **fallbacks)
-        elif input_path is not None:
-            if not args.scratch_dir:
-                raise ValueError(
-                    "Invalid command line arguments. "
-                    "Must provide '--scratch-dir' when using '--input-path'."
-                )
-            return cls.from_input(
-                args,
-                input_path,
-                args.scratch_dir,
-                **fallbacks
-            )
-        else:
-            raise ValueError(
-                "Unexpected values for command line arguments. "
-                f"'run-dir': {run_dir}, 'input-path': {input_path}."
-            )
-
-    @classmethod
-    def from_previous_run_dir(
-            cls,
-            args: argparse.Namespace,
-            run_dir: Path,
-            **fallbacks: Any
-    ):
-        """Create instance populated using data from a previous run.
-
-        Parameters
-        ----------
-        args
-            Command line arguments to extract data from.
-        run_dir
-            Path to directory of run to extract data from.
-        fallbacks
-            Keyword arguments of fallbacks to use if arguments are not provided.
-        """
-
-        run_dir = run_dir.resolve()
-        fallbacks["run_name"] = run_dir.stem
-
-        arg_parseable: ArgParseable = super()
-        return arg_parseable.from_args(
-            args,
-            **fallbacks,
-            current_attempt_index=cls.calculate_next_attempt_index(
-                cls.construct_attempts_dir(args.run_dir)
-            ),
-        )
-
-    @classmethod
-    def from_input(
-            cls,
-            args: argparse.Namespace,
-            input_path: Path,
-            scratch_dir: Path,
-            **fallbacks: Any,
-    ):
-        """Create instance populated using data from an input path.
-
-        Parameters
-        ----------
-        args
-            Command line arguments to extract data from.
-        input_path
-            Path to input to use for run creation.
-        scratch_dir
-            Root directory of scratch file system.
-        fallbacks
-            Keyword arguments of fallbacks to use if arguments are not provided.
-        """
-
-        runs_root_dir = cls.construct_runs_root_dir(scratch_dir)
-        args.run_name = cls.generate_run_name(
-            runs_root_dir,
-            input_path,
-            getattr(args, "run_name", None),
-        )
-        fallbacks["run_dir"] = runs_root_dir / args.run_name
-
-        arg_parseable: ArgParseable = super()
-        return arg_parseable.from_args(
-            args,
-            **fallbacks,
-            current_attempt_index=1,
-        )
+        logger.debug("Initializing output directory...")
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        logger.debug("Output directory initialized!")
 
     @staticmethod
     def generate_run_name(
@@ -608,8 +1053,235 @@ class Paths(ArgParseable, JsonSerializable, ABC):
 
         return run_name
 
-    @staticmethod
-    def calculate_next_attempt_index(attempts_dir: Path) -> int:
+    @classmethod
+    def add_arguments(
+            cls,
+            parser: argparse.ArgumentParser,
+            group: argparse._ArgumentGroup | None = None,
+            prefix: str | None = None,
+    ) -> None:
+        group = group or parser.add_argument_group(
+            "Run Paths",
+            "Paths for a run.",
+        )
+        input_or_run_group = group.add_mutually_exclusive_group(required=True)
+        add_argument_to_parser(
+            parser,
+            input_or_run_group,
+            prefix,
+            "-i", "--input-path",
+            dest="input_path",
+            help="Path to input(s). "
+                 "See README.md for explanation of valid inputs. "
+                 "Mutually exclusive with `--run-dir`.",
+            type=Path,
+        )
+        add_argument_to_parser(
+            parser,
+            input_or_run_group,
+            prefix,
+            "-r", "--run-dir",
+            dest="run_dir",
+            help="Path to directory where previous run was created. "
+                 "Allows performing multiple attempts for one input dataset. "
+                 "Mutually exclusive with `--input-path`.",
+            type=Path,
+        )
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--run-name",
+            dest="run_name",
+            help="(Optional) Custom name to use for new run. "
+                 "When not supplied, infers name from input. "
+                 "Only valid when '--input-path' is supplied.",
+            type=str,
+        )
+
+    @classmethod
+    def from_previous_run_dir(
+            cls,
+            args: argparse.Namespace,
+            run_dir: Path,
+            **fallbacks: Any
+    ) -> Self:
+        """Create instance populated using data from a previous run.
+
+        Parameters
+        ----------
+        args
+            Command line arguments to extract data from.
+        run_dir
+            Path to directory of run to extract data from.
+        fallbacks
+            Keyword arguments of fallbacks to use if arguments are not provided.
+        """
+
+        run_dir = run_dir.resolve()
+        fallbacks["run_name"] = run_dir.stem
+
+        arg_parseable: ArgParseable = super()
+        return arg_parseable.from_args(
+            args,
+            **fallbacks,
+        )
+
+    @classmethod
+    def from_input(
+            cls,
+            args: argparse.Namespace,
+            input_path: Path,
+            runs_root_dir: Path,
+            **fallbacks: Any,
+    ) -> Self:
+        """Create instance populated using data from an input path.
+
+        Parameters
+        ----------
+        args
+            Command line arguments to extract data from.
+        input_path
+            Path to input to use for run creation.
+        runs_root_dir
+            Root directory where data for runs are stored.
+        fallbacks
+            Keyword arguments of fallbacks to use if arguments are not provided.
+        """
+
+        run_name = cls.generate_run_name(
+            runs_root_dir,
+            input_path,
+            getattr(args, "run_name", None),
+        )
+        args.run_name = run_name
+        fallbacks["run_name"] = run_name
+        fallbacks["run_dir"] = runs_root_dir / run_name
+
+        arg_parseable: ArgParseable = super()
+        return arg_parseable.from_args(
+            args,
+            **fallbacks,
+        )
+
+    @classmethod
+    def from_custom_args(
+            cls,
+            args: argparse.Namespace,
+            runs_root_dir: Path,
+            **fallbacks: Any,
+    ) -> Self:
+        run_dir: Path | None = getattr(args, "run_dir", None)
+        input_path: Path | None = getattr(args, "input_path", None)
+
+        if (run_dir is None) == (input_path is None):
+            raise argparse.ArgumentError(
+                None,
+                "Must supply exactly one of '--run-dir' or '--input-path'."
+            )
+
+        if run_dir is not None:
+            if args.run_name:
+                raise argparse.ArgumentError(
+                    None,
+                    "Cannot use '--run-name' when '--run-dir' is supplied."
+                )
+            if not run_dir.is_dir():
+                raise argparse.ArgumentError(
+                    None,
+                    "Path passed with '--run-dir' must be a path to a "
+                    "run that was already created. "
+                    "Use '--input-path' to create run."
+                )
+            return cls.from_previous_run_dir(args, run_dir, **fallbacks)
+
+        if input_path is not None:
+            return cls.from_input(args, input_path, runs_root_dir, **fallbacks)
+
+        raise ValueError(
+            "Unexpected values for command line arguments. "
+            f"'run-dir': {run_dir}, 'input-path': {input_path}."
+        )
+
+
+@dataclass(frozen=True)
+class AttemptPaths(JsonSerializable):
+    """Paths for a run attempt.
+
+    Attributes
+    ----------
+    attempt_index
+        1-based index of the current attempt.
+    attempt_dir
+        Directory of current attempt.
+    """
+
+    attempt_index: int
+    attempt_dir: Path
+
+    ATTEMPT_DIR_PREFIX = "attempt_"
+
+    @property
+    def metadata_json(self):
+        """JSON file holding metadata for this attempt."""
+        return self.attempt_dir / "attempt_metadata.json"
+
+    @property
+    def logs_dir(self) -> Path:
+        """Directory where log files will be written to for this attempt."""
+        return self.attempt_dir / "logs"
+
+    @property
+    def login_background_log_file(self) -> Path:
+        """Log file where background logging will be written to."""
+        return self.logs_dir / "login.log"
+
+    @property
+    def array_job_data_root_dir(self) -> Path:
+        """Directory of array job data for the current attempt."""
+        return self.attempt_dir / "array_job_data"
+
+    def get_array_job_data_dir_for_job(self, job: type[SlurmJob]) -> Path:
+        return self.array_job_data_root_dir / job.job_name()
+
+    def get_job_log_file_path(self, job: type[SlurmJob]) -> Path:
+        match job.job_type():
+            case SlurmJobType.ARRAY:
+                return self.logs_dir / f"{job.job_name()}-%A_%a.log"
+            case SlurmJobType.SINGLE:
+                return self.logs_dir / f"{job.job_name()}.log"
+            case _:
+                raise NotImplementedError(
+                    f"Unsupported slurm job type: '{job.job_type()}'."
+                )
+
+    def initialize_attempt_dir(self) -> None:
+        """Initialize current attempt directory."""
+
+        logger.debug("Initializing attempt directory...")
+        self.attempt_dir.mkdir(parents=True)
+        self.logs_dir.mkdir(parents=True)
+        logger.debug("Attempt directory initialized!")
+
+    def generate_metadata_json(self, metadata: AttemptMetadata) -> None:
+        """Create JSON for storing metadata for
+
+        Parameters
+        ----------
+        metadata
+            Metadata to write JSON for.
+        """
+
+        if self.metadata_json.is_file():
+            raise FileExistsError(
+                f"Attempt metadata file already exists at "
+                f"'{self.metadata_json}'."
+            )
+
+        metadata.to_json(self.metadata_json, indent=2)
+
+    @classmethod
+    def calculate_next_attempt_index(cls, attempts_dir: Path) -> int:
         """Calculate the next attempt index based on the names of directories
         already found in `attempts_dir`.
 
@@ -624,11 +1296,92 @@ class Paths(ArgParseable, JsonSerializable, ABC):
             Next attempt index.
         """
 
+        if not attempts_dir.is_dir():
+            return 1
+
         return max([
-            int(d.stem.removeprefix(Paths.ATTEMPT_DIR_PREFIX))
+            int(d.stem.removeprefix(cls.ATTEMPT_DIR_PREFIX))
             for d in attempts_dir.iterdir()
-            if d.is_dir() and d.stem.startswith(Paths.ATTEMPT_DIR_PREFIX)
+            if d.is_dir() and d.stem.startswith(cls.ATTEMPT_DIR_PREFIX)
         ], default=0) + 1
+
+    @classmethod
+    def from_attempt_index(
+            cls,
+            attempts_root_dir: Path,
+            attempt_index: int
+    ) -> Self:
+        attempt_dir_name = f"{cls.ATTEMPT_DIR_PREFIX}{attempt_index}"
+        return cls(
+            attempt_index=attempt_index,
+            attempt_dir=attempts_root_dir / attempt_dir_name,
+        )
+
+    @classmethod
+    def from_next_attempt_dir(cls, attempts_root_dir: Path) -> Self:
+        return cls.from_attempt_index(
+            attempts_root_dir,
+            cls.calculate_next_attempt_index(attempts_root_dir),
+        )
+
+
+@dataclass(frozen=True)
+class LoginPaths(ArgParseable, JsonSerializable):
+    """Paths used in a run.
+
+    Attributes
+    ----------
+    project_paths
+        Paths for a project.
+    run_paths
+        Paths for a run.
+    attempt_paths
+        Paths for an attempt of a run.
+    """
+
+    project_paths: ProjectPaths
+    run_paths: RunPaths
+    attempt_paths: AttemptPaths
+
+    @property
+    def attempt_metadatas(self) -> list[AttemptMetadata]:
+        """Metadata for all attempts."""
+
+        metadatas: list[AttemptMetadata] = []
+        for attempt_index in range(1, self.attempt_paths.attempt_index + 1):
+            a_paths = AttemptPaths.from_attempt_index(
+                self.run_paths.attempts_dir,
+                attempt_index,
+            )
+            metadatas.append(AttemptMetadata.from_json(a_paths.metadata_json))
+
+        return metadatas
+
+    @property
+    def run_metadata(self) -> RunMetadata:
+        return RunMetadata.from_attempt_metadatas(self.attempt_metadatas)
+
+    def initialize_run(self) -> None:
+        """Perform run file structure initialization.
+
+        Built-in run initialization includes:
+            - Run directory creation
+            - Attempt directory creation
+            - Output directory creation
+            - Attempt metadata JSON creation
+        """
+
+        logger.debug("Initializing run...")
+        self.run_paths.initialize_run_dir()
+        self.run_paths.initialize_output_dir()
+        self.attempt_paths.initialize_attempt_dir()
+        self.attempt_paths.generate_metadata_json(
+            AttemptMetadata.from_config(
+                ClusterUtilsConfig.from_toml(self.project_paths.pyproject_toml),
+                self.project_paths.project_dir,
+            ),
+        )
+        logger.debug("Run initialized!")
 
     @staticmethod
     def compress_and_delete_dir(
@@ -643,6 +1396,7 @@ class Paths(ArgParseable, JsonSerializable, ABC):
             Directory to compress.
         fmt
             Format to compress to.
+            See `shutil.make_archive()` for format options.
 
         Returns
         -------
@@ -669,42 +1423,82 @@ class Paths(ArgParseable, JsonSerializable, ABC):
             cls,
             parser: argparse.ArgumentParser,
             group: argparse._ArgumentGroup | None = None,
+            prefix: str | None = None,
     ) -> None:
-        prefix = cls.argument_prefix()
-        target = group if group is not None else parser.add_argument_group(
-            "Run Parameters",
-            "Parameters used for initializing run."
+        ProjectPaths.add_arguments(parser, group, prefix)
+        RunPaths.add_arguments(parser, group, prefix)
+
+    @classmethod
+    def from_custom_args(
+            cls,
+            args: argparse.Namespace,
+            project_name: str,
+            **fallbacks: Any
+    ) -> Self:
+        project_paths = ProjectPaths.from_custom_args(
+            args,
+            project_name=project_name,
+            **fallbacks
         )
-        target.add_argument(
-            f"--{prefix}-scratch-dir" if prefix else "--scratch-dir",
-            dest="scratch_dir",
-            help="Path to scratch directory on cluster.",
-            type=Path,
+        run_paths = RunPaths.from_custom_args(
+            args,
+            project_paths.runs_root_dir,
+            **fallbacks
         )
-        target.add_argument(
-            *(["-r"] if not prefix else [] + [
-                f"--{prefix}-run-dir" if prefix else "--run-dir",
-            ]),
-            dest="run_dir",
-            help="Path to directory where previous run was created. "
-                 "Allows performing multiple attempts for one input dataset.",
-            type=Path,
-        )
-        target.add_argument(
-            f"--{prefix}-project-dir" if prefix else "--project-dir",
-            dest="project_dir",
-            help="(Optional) Path to project directory. "
-                 "When not supplied, inferred from relative file structure.",
-            type=Path,
-        )
-        target.add_argument(
-            f"--{prefix}-run-name" if prefix else "--run-name",
-            dest="run_name",
-            help="(Optional) Custom name of run. "
-                 "When not supplied, infers name from input. "
-                 "Ignored when '--run-dir' is supplied.",
-            type=str,
-        )
+        attempt_paths = AttemptPaths.from_next_attempt_dir(run_paths.attempts_dir)
+        return cls(project_paths, run_paths, attempt_paths)
+
+
+@dataclass(frozen=True)
+class ComputeNodePaths:
+    compute_dir: Path
+
+    @property
+    def input_dir(self) -> Path:
+        """Path to input directory on the compute node."""
+        return self.compute_dir / "input"
+
+    @property
+    def inputs(self) -> list[Path]:
+        return sorted(self.input_dir.iterdir())
+
+    @property
+    def output_dir(self) -> Path:
+        """Path to output directory on the compute node."""
+        return self.compute_dir / "output"
+
+    def call_function_on_inputs(
+            self,
+            func: Callable[[Path, ...], Any],
+            log_name: str | None = None,
+            **kwargs,
+    ) -> None:
+        """Helper method for calling a function on all inputs for compute job.
+
+        Parameters
+        ----------
+        func
+            Function to call for each input. Path to input file will be passed
+            to the function.
+        log_name
+            Optional name to use in log message. Logging skipped if not
+            provided.
+        kwargs
+            Keyword arguments to pass to `func`.
+        """
+
+        inputs = self.inputs
+        for input_index, input_file in enumerate(inputs, start=1):
+            if log_name:
+                logger.info(f"Performing {log_name} on {input_file.stem} "
+                            f"({input_index}/{len(inputs)})...")
+            func(input_file, **kwargs)
+
+
+@dataclass(frozen=True)
+class ComputePaths:
+    login_paths: LoginPaths
+    compute_node_paths: ComputeNodePaths
 
 
 @dataclass(frozen=True)
@@ -718,6 +1512,7 @@ class ArrayJobData(JsonSerializable):
     input_paths
         Paths to inputs to process in job.
     """
+
     array_job_index: int
     input_paths: tuple[Path, ...]
 
@@ -735,6 +1530,7 @@ class ArrayJobData(JsonSerializable):
         int
             Greatest array job index.
         """
+
         return max(
             [int(file.stem) for file in array_job_data_dir.glob("*.json")],
             default=None,
@@ -775,6 +1571,7 @@ class ArrayJobData(JsonSerializable):
         int
             Number of jobs that will be needed to process all inputs.
         """
+
         return ceil(len(input_paths) / batch_size)
 
     @classmethod
@@ -842,14 +1639,15 @@ class ArrayJobInstanceParams(ArgParseable):
     ----------
     compute_dir
         Path to root directory of compute node.
-    paths_json
-        Path to JSON file with path data for attempt.
+    run_paths_json
+        Path to JSON file with path data for run.
     array_job_index
         Index of array job.
     """
 
     compute_dir: Path
-    paths_json: Path
+    run_paths_json: Path
+    attempt_index: int
     array_job_index: int
 
     @classmethod
@@ -857,30 +1655,53 @@ class ArrayJobInstanceParams(ArgParseable):
             cls,
             parser: argparse.ArgumentParser,
             group: argparse._ArgumentGroup | None = None,
+            prefix: str | None = None,
     ) -> None:
-        prefix = cls.argument_prefix()
-        target = group if group is not None else parser.add_argument_group(
+        group = group or parser.add_argument_group(
             "Array Job Parameters",
             "Parameters used in the array job stage.",
         )
-        target.add_argument(
-            f"--{prefix}-compute-dir" if prefix else "--compute-dir",
-            dest="compute_dir",
-            help="Root directory of compute node.",
-            required=True,
-            type=Path,
-        )
-        target.add_argument(
-            f"--{prefix}-array-job-index" if prefix else "--array-job-index",
-            dest="array_job_index",
-            help="0-based index of array job instance.",
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--attempt-index",
+            dest="attempt_index",
+            help="1-based index of current attempt for run.",
             required=True,
             type=int,
         )
-        target.add_argument(
-            f"--{prefix}-paths-json" if prefix else "--paths-json",
-            dest="paths_json",
-            help="Path to JSON file containing paths for attempt.",
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--run-paths-json",
+            dest="run_paths_json",
+            help="Path to JSON file containing paths for run.",
             required=True,
             type=Path,
+        )
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--compute-dir",
+            dest="compute_dir",
+            help="(Optional) Path to directory allocated for slurm job. "
+                 f"When not provided, uses '{SLURM_TMP_DIR_ENV_VAR}' "
+                 "environment variable.",
+            type=Path,
+            default=os.getenv(SLURM_TMP_DIR_ENV_VAR),
+        )
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--array-job-index",
+            dest="array_job_index",
+            help="(Optional) 0-based index of array job instance. "
+                 f"When not provided, uses '{SLURM_ARRAY_JOB_INDEX_ENV_VAR}' "
+                 "environment variable.",
+            type=int,
+            default=os.getenv(SLURM_ARRAY_JOB_INDEX_ENV_VAR),
         )
