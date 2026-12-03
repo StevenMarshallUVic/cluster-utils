@@ -31,7 +31,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-cluster_utils = ["scripts/*", "templates/*"]
+cluster_utils = ["templates/*"]
 
 [project.scripts]
 cluster-update = "cluster_utils._cli:update"
