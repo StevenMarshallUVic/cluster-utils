@@ -98,8 +98,8 @@ class _LoginRunner(ArgParser):
         if any([len(o) > 0 for o in job_to_missing_outputs.values()]):
             logger.warning(
                 "The following jobs are missing one or more outputs, "
-                "skipping post-processing:\n\t -%s",
-                "\n\t -".join([
+                "skipping post-processing:\n\t - %s",
+                "\n\t - ".join([
                     f"{job_name}: {len(missing_outputs)}"
                     for job_name, missing_outputs
                     in job_to_missing_outputs.items()
