@@ -96,7 +96,7 @@ def update(arguments: Iterable[str] | None = None) -> None:
         parser,
         None,
         None,
-        "--branch",
+        "-b", "--branch",
         help="(Optional) GitHub branch to use for cluster-utils package. "
              "When not provided, uses main branch.",
         type=str,
