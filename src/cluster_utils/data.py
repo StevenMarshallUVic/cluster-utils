@@ -199,11 +199,13 @@ class SlurmJob(ABC):
 
     @classmethod
     @abstractmethod
-    def default_batch_size(cls) -> int:
+    def default_batch_size(cls) -> int | None:
         """Default number of inputs to batch together if an override is not
         provided on the command line.
+
+        Set to None if batching is not relevant for job.
         """
-        pass
+        return None
 
     @classmethod
     @abstractmethod
@@ -333,22 +335,24 @@ class SlurmParams(ArgParseable, JsonSerializable):
 
     Attributes
     ----------
-    batch_size
-        How many inputs to batch into each slurm job.
-    cpus_per_task
-        How many CPUs to allocate for each slurm job.
     memory
         Amount of memory to allocate for each slurm job.
     time
         Amount of time to allocate for each slurm job.
+    cpus_per_task
+        How many CPUs to allocate for each slurm job.
+    batch_size
+        How many inputs to batch into each slurm job.
+    gpus
+        Amount and type of GPU to allocate for each slurm job.
     """
 
     DEFAULT_CPUS_PER_TASK = 1
 
-    batch_size: int
     memory: str
     time: str
     cpus_per_task: int = DEFAULT_CPUS_PER_TASK
+    batch_size: int | None = None
     gpus: str | None = None
 
     job: ClassVar[type[SlurmJob]]
@@ -366,6 +370,12 @@ class SlurmParams(ArgParseable, JsonSerializable):
         )
         if len(remaining_input_files) <= 0:
             return None
+
+        if self.batch_size is None:
+            raise ValueError(
+                f"Cannot submit array job for job without batch size: "
+                f"'{self.job.job_name()}'."
+            )
 
         ArrayJobData.write_array_job_data(
             paths.attempt_paths.get_array_job_data_dir_for_job(self.job),
@@ -1598,7 +1608,7 @@ class ArrayJobData(JsonSerializable):
             Paths to array job data JSON files.
         """
 
-        if batch_size is None or batch_size < 1:
+        if batch_size < 1:
             raise ValueError(
                 f"`batch_size` must be at least 1. Got value: {batch_size}."
             )
