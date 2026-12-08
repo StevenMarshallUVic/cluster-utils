@@ -21,6 +21,7 @@ class LoginWorkflow(ABC):
         """Custom command line argument sources."""
         return []
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def pre_initialize(cls, paths: LoginPaths) -> bool:
@@ -44,21 +45,25 @@ class LoginWorkflow(ABC):
         """
         raise NotImplementedError()
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def post_initialize(cls, paths: LoginPaths) -> bool:
         return True
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def pre_job_submission(cls, paths: LoginPaths) -> bool:
         return True
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def post_job_submission(cls, paths: LoginPaths) -> bool:
         return True
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def pre_post_process(cls, paths: LoginPaths) -> bool:
@@ -87,6 +92,7 @@ class LoginWorkflow(ABC):
         """
         raise NotImplementedError()
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def post_post_process(cls, paths: LoginPaths) -> bool:
@@ -95,31 +101,37 @@ class LoginWorkflow(ABC):
 
 @staticclass
 class ComputeWorkflow(ABC):
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def pre_initialize(cls, paths: ComputePaths) -> bool:
         return True
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def post_initialize(cls, paths: ComputePaths) -> bool:
         return True
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def pre_computation(cls, paths: ComputePaths) -> bool:
         return True
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def post_computation(cls, paths: ComputePaths) -> bool:
         return True
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def pre_post_process(cls, paths: ComputePaths) -> bool:
         return True
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def post_post_process(cls, paths: ComputePaths) -> bool:
