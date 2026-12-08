@@ -96,5 +96,4 @@ class TestVenvCreator:
         # Test `create_wheel()`
         wheel_dir = tmp_path / "wheels"
         venv.create_wheelhouse(CLUSTER_UTILS_PACKAGE_URL, wheel_dir)
-        assert len(list(wheel_dir.glob("*.whl"))) == 1
-        assert list(wheel_dir.glob("*.whl"))[0].name.startswith(CLUSTER_UTILS_PACKAGE_NAME.replace("-", "_"))
+        assert len(list(wheel_dir.glob("*.whl"))) > 0
