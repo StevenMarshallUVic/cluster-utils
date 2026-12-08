@@ -12,7 +12,7 @@ class LoginWorkflow(ABC):
     @classmethod
     @abstractmethod
     def jobs(cls) -> list[type[SlurmJob]]:
-        """Jobs to run. Order determines order of jobs submitted."""
+        """Jobs to run. Jobs are submitted in this order."""
         raise NotImplementedError()
 
     @classmethod
