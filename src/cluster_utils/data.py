@@ -199,16 +199,6 @@ class SlurmJob(ABC):
 
     @classmethod
     @abstractmethod
-    def default_batch_size(cls) -> int | None:
-        """Default number of inputs to batch together if an override is not
-        provided on the command line.
-
-        Set to None if batching is not relevant for job.
-        """
-        return None
-
-    @classmethod
-    @abstractmethod
     def default_memory(cls) -> str:
         """Default RAM to allocate if an override is not
         provided on the command line.
@@ -230,6 +220,16 @@ class SlurmJob(ABC):
         provided on the command line.
         """
         return 1
+
+    @classmethod
+    @abstractmethod
+    def default_batch_size(cls) -> int | None:
+        """Default number of inputs to batch together if an override is not
+        provided on the command line.
+
+        Set to None if batching is not relevant for job.
+        """
+        return None
 
     @classmethod
     @abstractmethod
