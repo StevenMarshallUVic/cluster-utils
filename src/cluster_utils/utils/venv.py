@@ -8,7 +8,7 @@ import logging
 import os
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Iterable
 
@@ -61,10 +61,7 @@ class VenvCreator:
 
     paths: VenvPaths
     requirements: tuple[PythonPackage, ...] = tuple()
-
-    _DEFAULT_REQUIREMENTS: tuple[PythonPackage] = tuple([
-        CLUSTER_UTILS_PACKAGE,
-    ])
+    cluster_utils_branch: str | None = None
 
     @property
     def active_python(self) -> str:
@@ -89,6 +86,30 @@ class VenvCreator:
         return [str(self.paths.venv_python), "-m", "pip"]
 
     @property
+    def _default_requirements(self) -> tuple[PythonPackage]:
+        """Python packages that are always required."""
+
+        cluster_utils_package: PythonPackage
+        if self.cluster_utils_branch is None:
+            cluster_utils_package = CLUSTER_UTILS_PACKAGE
+        else:
+            if CLUSTER_UTILS_PACKAGE.link is None:
+                raise RuntimeError(
+                    f"Cluster utils package must have `link` field assigned."
+                )
+
+            cluster_utils_package = replace(
+                CLUSTER_UTILS_PACKAGE,
+                link=(CLUSTER_UTILS_PACKAGE.link
+                      + f"@{self.cluster_utils_branch}"
+                )
+            )
+
+        return tuple([
+            cluster_utils_package,
+        ])
+
+    @property
     def _all_requirements(self) -> list[PythonPackage]:
         """All python package requirements.
 
@@ -97,7 +118,7 @@ class VenvCreator:
         """
 
         return (
-            list(self._DEFAULT_REQUIREMENTS)
+            list(self._default_requirements)
             + list(self.requirements)
         )
 

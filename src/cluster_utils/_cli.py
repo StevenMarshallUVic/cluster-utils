@@ -92,6 +92,16 @@ def update(arguments: Iterable[str] | None = None) -> None:
         default=get_project_dir(),
         required=False,
     )
+    add_argument_to_parser(
+        parser,
+        None,
+        None,
+        "--branch",
+        help="(Optional) GitHub branch to use for cluster-utils package. "
+             "When not provided, uses main branch.",
+        type=str,
+        required=False,
+    )
     args, _ = parser.parse_known_args(arguments)
     logger.debug("Command line arguments parsed!")
 
@@ -107,14 +117,25 @@ def update(arguments: Iterable[str] | None = None) -> None:
     requirements_file = config.login_environment.requirements_file
     logger.debug("Data read!")
 
+    requirements: tuple[PythonPackage] = tuple()
+    if requirements_file is not None:
+        if requirements_file.is_file():
+            requirements = tuple(
+                PythonPackage.from_requirements_txt(requirements_file)
+            )
+        else:
+            logger.warning(
+                "Python login requirements file path specified at '%s', "
+                "but no requirements file found.",
+                requirements_file,
+            )
+
     logger.debug("Performing update...")
     previous_cluster_utils_version = get_cluster_utils_version()
     VenvCreator(
         paths=paths.venv_paths,
-        requirements=tuple(
-            PythonPackage.from_requirements_txt(requirements_file)
-        ) if (requirements_file and requirements_file.is_file())
-        else tuple(),
+        requirements=requirements,
+        cluster_utils_branch=getattr(args, "branch", None)
     ).create_and_initialize_venv()
     new_cluster_utils_version = get_cluster_utils_version()
     if new_cluster_utils_version != previous_cluster_utils_version:
