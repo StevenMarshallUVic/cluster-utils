@@ -1376,6 +1376,10 @@ class LoginPaths(ArgParseable, JsonSerializable):
     def run_metadata(self) -> RunMetadata:
         return RunMetadata.from_attempt_metadatas(self.attempt_metadatas)
 
+    @property
+    def is_first_attempt(self):
+        return self.attempt_paths.attempt_index == 1
+
     def initialize_run(self) -> None:
         """Perform run file structure initialization.
 
@@ -1460,7 +1464,9 @@ class LoginPaths(ArgParseable, JsonSerializable):
             project_paths.runs_root_dir,
             **fallbacks
         )
-        attempt_paths = AttemptPaths.from_next_attempt_dir(run_paths.attempts_dir)
+        attempt_paths = AttemptPaths.from_next_attempt_dir(
+            run_paths.attempts_dir
+        )
         return cls(project_paths, run_paths, attempt_paths)
 
 
