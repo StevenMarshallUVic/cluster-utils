@@ -4,7 +4,7 @@ from abc import abstractmethod, ABC
 from pathlib import Path
 
 from cluster_utils.data import SlurmJob, RunPaths, LoginPaths, ComputePaths
-from cluster_utils.utils import staticclass
+from cluster_utils.utils import staticclass, ArgParseable
 
 
 @staticclass
@@ -14,6 +14,12 @@ class LoginWorkflow(ABC):
     def jobs(cls) -> list[type[SlurmJob]]:
         """Jobs to run. Order determines order of jobs submitted."""
         raise NotImplementedError()
+
+    @classmethod
+    @abstractmethod
+    def argument_sources(cls) -> list[type[ArgParseable]]:
+        """Custom command line argument sources."""
+        return []
 
     @classmethod
     @abstractmethod

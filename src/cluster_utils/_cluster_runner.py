@@ -51,8 +51,13 @@ class _LoginRunner(ArgParser):
 
     @staticmethod
     def static_argument_sources() -> list[type[ArgParseable]]:
-        argument_sources: list[type[ArgParseable]] = [LoginPaths]
-        for job in _LoginRunner.full_workflow.login_workflow().jobs():
+        login_workflow = _LoginRunner.full_workflow.login_workflow()
+
+        argument_sources: list[type[ArgParseable]] = [
+            LoginPaths,
+            *login_workflow.argument_sources(),
+        ]
+        for job in login_workflow.jobs():
             argument_sources.append(
                 SlurmParams.create_subclass_from_job(job)
             )
