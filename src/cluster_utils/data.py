@@ -303,26 +303,31 @@ class SlurmJob(ABC):
         """
         return run_paths.get_missing_output_input_files()
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def pre_initialize(cls, paths: ComputePaths) -> bool:
         return True
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def post_initialize(cls, paths: ComputePaths) -> bool:
         return True
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def perform_computations(cls, paths: ComputePaths) -> bool:
         return True
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def pre_post_process(cls, paths: ComputePaths) -> bool:
         return True
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
     def post_post_process(cls, paths: ComputePaths) -> bool:
