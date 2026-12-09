@@ -288,7 +288,7 @@ class SlurmJob(ABC):
         """Identify all input files that do not have a corresponding output
         file.
 
-        The `get_missing_output_input_files()` method of `RunPaths` can
+        The ``RunPaths.get_missing_output_input_files()`` method can
         be very helpful here.
 
         Parameters
@@ -319,6 +319,21 @@ class SlurmJob(ABC):
     @classmethod
     @abstractmethod
     def perform_computations(cls, paths: ComputePaths) -> bool:
+        """Perform computational work for job.
+
+        The ``ComputePaths.ComputeNodePaths.call_function_on_inputs()``
+        method can be very helpful here.
+
+        Parameters
+        ----------
+        paths
+            Paths for compute job.
+
+        Returns
+        -------
+        bool
+            Whether computations were performed successfully.
+        """
         return True
 
     # noinspection unused-parameter
