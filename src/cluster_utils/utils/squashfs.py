@@ -13,6 +13,7 @@ from pathlib import Path
 logger = logging.getLogger(Path(__file__).name)
 
 MKSQUASHFS_COMMAND = "mksquashfs"
+UNSQUASHFS_COMMAND = "unsquashfs"
 SQUASHFUSE_COMMAND = "squashfuse"
 
 
@@ -73,6 +74,54 @@ def create_squashfs(
             f"{process.returncode}."
         )
         return False
+
+
+def extract_squashfs(
+        sqfs_image: Path,
+        destination: Path,
+) -> None:
+    """Extract a SquashFS image into a directory.
+
+    Parameters
+    ----------
+    sqfs_image
+        Image to extract.
+    destination
+        Directory to extract contents of image into.
+    """
+
+    if not sqfs_image.is_file():
+        raise FileNotFoundError(f"SquashFS image not found at: {sqfs_image}")
+
+    if not shutil.which(UNSQUASHFS_COMMAND):
+        raise EnvironmentError(
+            f"Command '{UNSQUASHFS_COMMAND}' not found. "
+            f"Are you sure it's installed?"
+        )
+
+    if destination.is_file():
+        raise ValueError("Destination must be a directory.")
+
+    if destination.is_dir():
+        if any(destination.iterdir()):
+            raise FileExistsError("Destination directory must be empty.")
+
+        destination.rmdir()
+
+    subprocess.run(
+        [
+            UNSQUASHFS_COMMAND,
+            "-no-progress",
+            "-d", destination,
+            sqfs_image,
+        ],
+        check=True
+    )
+    if not destination.is_dir():
+        raise RuntimeError(
+            "SquashFS extraction failed."
+            f"Destination directory not found at '{destination}'."
+        )
 
 
 def squashfuse_mount(squashfs_image: Path, mount_dir: Path) -> bool:
