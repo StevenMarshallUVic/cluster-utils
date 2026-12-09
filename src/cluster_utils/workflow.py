@@ -24,6 +24,28 @@ class LoginWorkflow(ABC):
     # noinspection unused-parameter
     @classmethod
     @abstractmethod
+    def receive_argument_sources(
+            cls,
+            type_to_instance: dict[type[ArgParseable], ArgParseable],
+    ) -> bool:
+        """Receive instances of argument sources defined in
+        ``argument_sources``, built from command line arguments.
+
+        Parameters
+        ----------
+        type_to_instance
+            Mapping between the type of the argument source and its instance.
+
+        Returns
+        -------
+        bool
+            Whether argument source instances were received as expected.
+        """
+        return True
+
+    # noinspection unused-parameter
+    @classmethod
+    @abstractmethod
     def pre_initialize(cls, paths: LoginPaths) -> bool:
         return True
 

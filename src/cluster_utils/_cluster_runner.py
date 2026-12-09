@@ -37,6 +37,7 @@ class _LoginRunner(ArgParser):
 
     paths: LoginPaths
     job_name_to_slurm_params: dict[str, SlurmParams]
+    workflow_arg_source_to_instance: dict[type[ArgParseable], ArgParseable]
 
     full_workflow: ClassVar[type[FullWorkflow]]
 
@@ -74,6 +75,11 @@ class _LoginRunner(ArgParser):
         workflow = self.full_workflow.login_workflow()
 
         logger.info("Initializing attempt...")
+        logger.debug("Passing argument sources to workflow...")
+        if not workflow.receive_argument_sources(
+                self.workflow_arg_source_to_instance,
+        ):
+            return False
         logger.debug("Performing workflow pre-initialization...")
         if not workflow.pre_initialize(self.paths):
             return False
@@ -664,6 +670,10 @@ class _LoginRunner(ArgParser):
         return cls(
             paths=paths,
             job_name_to_slurm_params=job_name_to_inst,
+            workflow_arg_source_to_instance={
+                s: s.from_args(args) for s
+                in cls.full_workflow.login_workflow().argument_sources()
+            },
         )
 
 
