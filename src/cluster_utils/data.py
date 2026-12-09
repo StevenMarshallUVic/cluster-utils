@@ -377,61 +377,81 @@ class SlurmParams(ArgParseable, JsonSerializable):
 
     job: ClassVar[type[SlurmJob]]
 
-    def build_array_job_command(
+    def build_sbatch_command(
             self,
             paths: LoginPaths,
             wrap_args: list[str],
             dependencies: SlurmDependencies | None = None,
-    ) -> list[str] | None:
-        """Submit a slurm array job to handle the compute portion of the job."""
+            is_array: bool = False,
+    ) -> list[str | Path] | None:
+        """Submit a slurm array job to handle the compute portion of the job.
+
+        Parameters
+        ----------
+        paths
+            Paths for this run.
+        wrap_args
+            Commands to execute within job.
+        dependencies
+            Jobs that this job depends on.
+        is_array
+            Whether job should be submitted as a Slurm array job or single job.
+
+        Returns
+        -------
+        list[str | Path] | None
+            List of arguments that can be used to submit a Slurm job
+            using sbatch, or None if job should not be submitted.
+        """
 
         remaining_input_files = self.job.get_missing_output_input_files(
             paths.run_paths,
         )
-        if len(remaining_input_files) <= 0:
+        if not remaining_input_files:
             return None
 
-        if self.batch_size is None:
-            raise ValueError(
-                f"Cannot submit array job for job without batch size: "
-                f"'{self.job.job_name()}'."
-            )
-
-        ArrayJobData.write_array_job_data(
-            paths.attempt_paths.get_array_job_data_dir_for_job(self.job),
-            remaining_input_files,
-            self.batch_size,
-        )
-        max_array_index = ArrayJobData.find_greatest_array_job_index(
-            paths.attempt_paths.get_array_job_data_dir_for_job(self.job),
-        )
-        if max_array_index is None:
-            raise ValueError(
-                f"{remaining_input_files} inputs remaining "
-                f"but failed to find max array index."
-            )
-
-        logger.info(
-            "Creating array job command for %s inputs "
-            "grouped into %s array jobs...",
-            len(remaining_input_files),
-            max_array_index + 1,
-        )
         log_file = paths.attempt_paths.get_job_log_file_path(self.job)
-        args = [
+        args: list[str | Path] = [
             "sbatch",
             f"--job-name={self.job.slurm_job_name()}",
             f"--account={paths.project_paths.account}",
             f"--cpus-per-task={self.cpus_per_task}",
             f"--mem={self.memory}",
             f"--time={self.time}",
-            f"--array=0-{max_array_index}",
             f"--output={log_file}",
             f"--error={log_file}",
             "--parsable",
             "--wait",
             f"--wrap={' '.join(wrap_args)}",
         ]
+
+        if is_array:
+            if self.batch_size is None:
+                raise ValueError(
+                    f"Cannot submit array job for job without batch size: "
+                    f"'{self.job.job_name()}'."
+                )
+
+            ArrayJobData.write_array_job_data(
+                paths.attempt_paths.get_array_job_data_dir_for_job(self.job),
+                remaining_input_files,
+                self.batch_size,
+            )
+            max_array_index = ArrayJobData.find_greatest_array_job_index(
+                paths.attempt_paths.get_array_job_data_dir_for_job(self.job),
+            )
+            if max_array_index is None:
+                raise ValueError(
+                    f"{remaining_input_files} inputs remaining "
+                    f"but failed to find max array index."
+                )
+            logger.info(
+                "Creating array job command for %s inputs "
+                "grouped into %s array jobs...",
+                len(remaining_input_files),
+                max_array_index + 1,
+            )
+            args.append(f"--array=0-{max_array_index}")
         if self.gpus is not None:
             args.append(f"--gpus={self.gpus}")
         if dependencies:

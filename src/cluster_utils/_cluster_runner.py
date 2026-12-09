@@ -286,40 +286,42 @@ class _LoginRunner(ArgParser):
                 require_all_dependencies=job.require_all_dependencies(),
             ) if len(depends) > 0 else None
 
-            match job.job_type():
-                case SlurmJobType.ARRAY:
-                    slurm_id, success = self.submit_array_job(
-                        job,
-                        dependencies=dependencies,
-                    )
-                    job_to_slurm_id[job] = slurm_id
-                    job_to_success[job] = success
+            # TODO: Remove job types in future
+            if job.job_type() not in [SlurmJobType.ARRAY, SlurmJobType.SINGLE]:
+                raise NotImplementedError(
+                    f"Unsupported slurm job type: '{job.job_type}'."
+                )
 
-                case SlurmJobType.SINGLE:
-                    job_to_slurm_id[job] = self.submit_single_job(job)
-                case _:
-                    raise NotImplementedError(
-                        f"Unsupported slurm job type: '{job.job_type}'."
-                    )
+            slurm_id, success = self.submit_slurm_job(
+                job,
+                dependencies=dependencies,
+                is_array=(job.job_type() == SlurmJobType.ARRAY),
+            )
+            job_to_slurm_id[job] = slurm_id
+            job_to_success[job] = success
+
         self._submit_wait_job([
             slurm_id for slurm_id in job_to_slurm_id.values()
             if slurm_id is not None
         ])
         return all(job_to_success.values())
 
-    def submit_array_job(
+    def submit_slurm_job(
             self,
             job: type[SlurmJob],
             dependencies: SlurmDependencies | None = None,
+            is_array: bool = False,
     ) -> tuple[int | None, bool]:
-        """Submit a slurm array job to handle the compute portion of the job.
+        """Submit a Slurm job to handle the compute portion of the job.
 
         Parameters
         ----------
         job
-            Job to submit array job for.
+            Job to submit.
         dependencies
             Jobs that this job depends on.
+        is_array
+            Whether job should be submitted as a Slurm array job or single job.
 
         Returns
         -------
@@ -327,9 +329,11 @@ class _LoginRunner(ArgParser):
             Tuple in the form: (job_id, success).
         """
 
+        job_log_str = "array jobs" if is_array else "job"
         logger.debug(
-            "Preparing array job submission for '%s' job.",
-            job.job_name()
+            "Preparing job submission for '%s' %s.",
+            job.job_name(),
+            job_log_str,
         )
         compute_job_args = job.compute_job_args()
         cli_project_paths = CliProjectPaths(self.paths.project_paths.project_dir)
@@ -356,23 +360,32 @@ class _LoginRunner(ArgParser):
             ],
         )
 
-        args = self.job_name_to_slurm_params[
-            job.job_name()
-        ].build_array_job_command(self.paths, wrap_args, dependencies)
+        slurm_params = self.job_name_to_slurm_params[job.job_name()]
+        args = slurm_params.build_sbatch_command(
+            self.paths,
+            wrap_args,
+            dependencies,
+            is_array,
+        )
         if args is None:
             logger.info(
-                "No jobs to run for '%s', skipping array job submission!",
+                "No jobs to run for '%s', skipping %s submission!",
                 job.job_name(),
+                job_log_str,
             )
             return None, True
 
         if not ON_CLUSTER:
-            logger.warning("Cannot run array job on non-cluster, skipping...")
+            logger.warning(
+                "Cannot run %s on non-cluster, skipping...",
+                job_log_str,
+            )
             return None, True
 
         logger.info(
-            "Waiting for '%s' array job to complete...",
+            "Waiting for '%s' %s to complete...",
             job.job_name(),
+            job_log_str,
         )
         process = subprocess.run(
             args,
@@ -383,11 +396,13 @@ class _LoginRunner(ArgParser):
         job_id = int(process.stdout) if process.stdout else None
         success = process.returncode == 0
         if success:
-            logger.info("'%s' array jobs completed!", job.job_name())
+            logger.info(
+                "'%s' %s completed!", job.job_name(), job_log_str)
         else:
             logger.warning(
-                "One or more '%s' array jobs failed. Error code: %s",
+                "One or more '%s' %s failed. Error code: %s",
                 job.job_name(),
+                job_log_str,
                 process.returncode,
             )
             logger.debug("Job args: %s", args)
@@ -395,11 +410,6 @@ class _LoginRunner(ArgParser):
             logger.debug("stderr:\n%s", process.stderr)
 
         return job_id, success
-
-    def submit_single_job(self, job: type[SlurmJob]) -> int:
-        """Submit a single slurm job to handle the compute portion of the job.
-        """
-        raise NotImplementedError()
 
     def _build_slurm_job_python_wrap_args(
             self,
