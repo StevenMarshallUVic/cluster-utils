@@ -5,6 +5,7 @@ import argparse
 import json
 import logging
 import os
+import shutil
 import subprocess
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, fields, MISSING
@@ -427,3 +428,23 @@ def staticclass(cls):
 
     cls.__new__ = __new__
     return cls
+
+
+def confirm_program_installed(program: str) -> None:
+    """Confirm that a program is on the PATH accessible to python.
+
+    Parameters
+    ----------
+    program
+        Program to check.
+
+    Raises
+    ------
+    EnvironmentError
+        If program is not installed.
+    """
+
+    if not shutil.which(program):
+        raise EnvironmentError(
+            f"Command '{program}' not found. Are you sure it's installed?"
+        )

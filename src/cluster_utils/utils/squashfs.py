@@ -10,6 +10,8 @@ import subprocess
 from enum import StrEnum
 from pathlib import Path
 
+from cluster_utils.utils import confirm_program_installed
+
 logger = logging.getLogger(Path(__file__).name)
 
 MKSQUASHFS_COMMAND = "mksquashfs"
@@ -66,12 +68,7 @@ def create_squashfs(
         Whether SquashFS file was created successfully.
     """
 
-    if not shutil.which(MKSQUASHFS_COMMAND):
-        raise EnvironmentError(
-            f"Command '{MKSQUASHFS_COMMAND}' not found. "
-            f"Are you sure it's installed?"
-        )
-
+    confirm_program_installed(MKSQUASHFS_COMMAND)
     args = [
         MKSQUASHFS_COMMAND, source_dir, output_file,
         "-comp", compression,
@@ -112,18 +109,12 @@ def extract_squashfs(
         Directory to extract contents of image into.
     """
 
+    confirm_program_installed(UNSQUASHFS_COMMAND)
+
     if not sqfs_image.is_file():
         raise FileNotFoundError(f"SquashFS image not found at: {sqfs_image}")
-
-    if not shutil.which(UNSQUASHFS_COMMAND):
-        raise EnvironmentError(
-            f"Command '{UNSQUASHFS_COMMAND}' not found. "
-            f"Are you sure it's installed?"
-        )
-
     if destination.is_file():
         raise ValueError("Destination must be a directory.")
-
     if destination.is_dir():
         if any(destination.iterdir()):
             raise FileExistsError("Destination directory must be empty.")
@@ -162,15 +153,11 @@ def squashfuse_mount(squashfs_image: Path, mount_dir: Path) -> bool:
         Whether image was successfully mounted.
     """
 
+    confirm_program_installed(SQUASHFUSE_COMMAND)
+
     if not squashfs_image.is_file():
         raise FileNotFoundError(
             "Cannot mount SquashFS image that does not exist."
-        )
-
-    if not shutil.which(SQUASHFUSE_COMMAND):
-        raise EnvironmentError(
-            f"Command '{SQUASHFUSE_COMMAND}' not found. "
-            f"Are you sure it's installed?"
         )
 
     mount_dir.mkdir(parents=True, exist_ok=True)

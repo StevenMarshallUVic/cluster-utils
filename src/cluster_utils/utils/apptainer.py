@@ -7,6 +7,9 @@ from pathlib import Path
 logger = logging.getLogger(Path(__file__).name)
 
 
+APPTAINER_COMMAND = "apptainer"
+
+
 @contextmanager
 def definition_file_from_str(definition: str, **kwargs):
     """Context manager for creating a temporary Apptainer definition file
@@ -50,6 +53,7 @@ def create_image_from_definition(
         Whether Apptainer image was created successfully.
     """
 
+    confirm_program_installed(APPTAINER_COMMAND)
     if image.is_file():
         logger.info("Apptainer image already exists, skipping image creation.")
         return True
@@ -60,7 +64,7 @@ def create_image_from_definition(
             f"'{definition}'."
         )
 
-    args: list[str | Path] = ["apptainer", "build"]
+    args: list[str | Path] = [APPTAINER_COMMAND, "build"]
     if fakeroot:
         args.append("--fakeroot")
 
@@ -126,7 +130,8 @@ def construct_apptainer_exec_args(
         If ``apptainer_sif`` is assigned a path that is not an existing file.
     """
 
-    args: list[str | Path] = ["apptainer", "exec"]
+    confirm_program_installed(APPTAINER_COMMAND)
+    args: list[str | Path] = [APPTAINER_COMMAND, "exec"]
     if contain_all:
         args.append("--containall")
     elif clean_env:
