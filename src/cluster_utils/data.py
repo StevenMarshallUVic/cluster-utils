@@ -777,7 +777,6 @@ class ProjectPaths(ArgParseable, JsonSerializable):
                  f"When not supplied, attempts to find value "
                  f"in pyproject.toml or environment.",
             type=str,
-            default="",
         )
         add_argument_to_parser(
             parser,
@@ -833,7 +832,8 @@ class ProjectPaths(ArgParseable, JsonSerializable):
                 "'--home-dir' flag must be provided."
             )
 
-        account: str = args.account
+        account: str | None = getattr(args, "account", None)
+
         # Use value from pyproject.toml
         if not account:
             # Create placeholder instance to allow access to paths
