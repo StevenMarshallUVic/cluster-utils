@@ -438,7 +438,7 @@ class _LoginRunner(ArgParser):
         wheelhouse = self.paths.run_paths.cluster_utils_wheelhouse.resolve()
 
         # Start run in root directory of compute node
-        args: list[str] = ["cd", compute_dir]
+        args: list[str] = ["cd", f"${compute_dir}"]
 
         # Install modules if any were provided
         if any(modules):
