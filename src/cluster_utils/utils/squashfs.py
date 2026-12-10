@@ -32,6 +32,11 @@ def create_squashfs(
         source_dir: Path,
         output_file: Path,
         compression: SquashFSCompressionType = SquashFSCompressionType.GZIP,
+        block_size: int | str = "128K",
+        processors: int = 1,
+        no_append: bool = True,
+        all_root: bool = True,
+        no_progress: bool = True,
 ) -> bool:
     """Creates a SquashFS filesystem image from a source directory.
 
@@ -43,6 +48,17 @@ def create_squashfs(
         Where to write created .squashfs file.
     compression
         Compression algorithm to use.
+    no_append
+        Whether to append to existing filesystem.
+    all_root
+        Whether to make all files owned by root.
+    block_size
+        Set data block size, in bytes.
+        Optionally a suffix of K (Kbytes) or M (Mbytes) can be given.
+    processors
+        Number of threads to use.
+    no_progress
+        Whether to hide bar that shows build progress.
 
     Returns
     -------
@@ -56,15 +72,21 @@ def create_squashfs(
             f"Are you sure it's installed?"
         )
 
+    args = [
+        MKSQUASHFS_COMMAND, source_dir, output_file,
+        "-comp", compression,
+        "-b", str(block_size),
+        "-processors", str(processors),
+    ]
+    if no_append:
+        args.append("-noappend")
+    if all_root:
+        args.append("-all-root")
+    if no_progress:
+        args.append("-no-progress")
+
     logger.info("Creating SquashFS image at '%s'...", output_file)
-    process = subprocess.run(
-        [
-            MKSQUASHFS_COMMAND, source_dir, output_file,
-            "-comp", compression,
-            "-noappend"
-        ],
-        check=True
-    )
+    process = subprocess.run(args, check=True)
     if process.returncode == 0:
         logger.info("SquashFS image created successfully!")
         return True
