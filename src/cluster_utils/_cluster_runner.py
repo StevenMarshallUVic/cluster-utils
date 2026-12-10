@@ -717,7 +717,7 @@ class _ComputeRunner(ArgParser):
     on a cluster's compute node."""
 
     paths: ComputePaths
-    job_data: ArrayJobData
+    job_data: ArrayJobData | None = None
 
     full_workflow: ClassVar[type[FullWorkflow]]
 
@@ -821,20 +821,23 @@ class _ComputeRunner(ArgParser):
 
         # Initialize input dir
         self.paths.compute_node_paths.input_dir.mkdir()
-        for path in self.job_data.input_paths:
-            shutil.copy2(path, self.paths.compute_node_paths.input_dir)
+        if self.job_data:
+            for path in self.job_data.input_paths:
+                shutil.copy2(path, self.paths.compute_node_paths.input_dir)
 
-        # Validate that all inputs are now found on compute node
-        if len(self.paths.compute_node_paths.inputs) != len(self.job_data.input_paths):
-            raise RuntimeError(
-                f"Expected {len(self.job_data.input_paths)} "
-                f"inputs in compute input dir, "
-                f"found {len(self.paths.compute_node_paths.inputs)}. "
-                f"Expected inputs: "
-                f"{[p.name for p in self.job_data.input_paths]}, "
-                f"inputs found: "
-                f"{[p.name for p in self.paths.compute_node_paths.inputs]}."
-            )
+            # Validate that all inputs are now found on compute node
+            if (len(self.paths.compute_node_paths.inputs)
+                    != len(self.job_data.input_paths)
+            ):
+                raise RuntimeError(
+                    f"Expected {len(self.job_data.input_paths)} "
+                    f"inputs in compute input dir, "
+                    f"found {len(self.paths.compute_node_paths.inputs)}. "
+                    f"Expected inputs: "
+                    f"{[p.name for p in self.job_data.input_paths]}, "
+                    f"inputs found: "
+                    f"{[p.name for p in self.paths.compute_node_paths.inputs]}."
+                )
 
         # Initialize output dir
         self.paths.compute_node_paths.output_dir.mkdir()
@@ -863,7 +866,8 @@ class _ComputeRunner(ArgParser):
                 ),
                 array_job_params.array_job_index,
             )
-        )
+        ) if array_job_params.array_job_index is not None else None
+
         return cls(
             paths=ComputePaths(
                 login_paths=login_paths,
