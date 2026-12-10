@@ -349,8 +349,6 @@ class _LoginRunner(ArgParser):
         )
 
         wrap_args = self._build_slurm_job_python_wrap_args(
-            modules=config.compute_environment.modules,
-            python_requirements=venv.requirements,
             commands=[
                 "cluster-compute",
                 "--project-dir", self.paths.project_paths.project_dir,
@@ -358,6 +356,8 @@ class _LoginRunner(ArgParser):
                 "--run-paths-json", self.paths.run_paths.run_paths_json,
                 *(compute_job_args if compute_job_args is not None else [])
             ],
+            modules=config.compute_environment.modules,
+            python_requirements=venv.requirements,
         )
 
         slurm_params = self.job_name_to_slurm_params[job.job_name()]
@@ -414,9 +414,9 @@ class _LoginRunner(ArgParser):
 
     def _build_slurm_job_python_wrap_args(
             self,
+            commands: list[str | Path],
             modules: Iterable[str],
             python_requirements: Iterable[PythonPackage],
-            commands: list[str | Path],
     ) -> list[str]:
         """Build Slurm job wrap arguments for a job that will load required
         modules and initialize python virtual environment.
@@ -427,24 +427,47 @@ class _LoginRunner(ArgParser):
             Wrap arguments for a Slurm job.
         """
 
+        if not commands:
+            raise ValueError(
+                "No commands specified. Building Slurm job args without "
+                "providing commands to execute would not actually do anything."
+            )
+
         compute_dir = SLURM_TMP_DIR_ENV_VAR
         venv_name = CliComputePaths.VENV_NAME
         wheelhouse = self.paths.run_paths.cluster_utils_wheelhouse.resolve()
-        return [
-            subprocess.list2cmdline([arg]) for arg in [
-                "cd", f"${compute_dir}",
-                "&&", "module", "load", *modules,
-                "&&", "virtualenv", "--app-data", f"${compute_dir}/.cache",
-                    "--no-download", f"${compute_dir}/{venv_name}",
-                "&&", "source", f"${compute_dir}/{venv_name}/bin/activate",
-                "&&", "pip", "install", "--no-index", "--upgrade", "pip",
+
+        # Start run in root directory of compute node
+        args: list[str] = ["cd", compute_dir]
+
+        # Install modules if any were provided
+        if any(modules):
+            args.extend(["&&", "module", "load", *modules])
+
+        # Create and source virtual environment
+        args.extend([
+            "&&", "virtualenv", "--app-data", f"${compute_dir}/.cache",
+                "--no-download", f"${compute_dir}/{venv_name}",
+            "&&", "source", f"${compute_dir}/{venv_name}/bin/activate",
+        ])
+
+        # Update pip and install cluster utils wheelhouse
+        args.extend([
+            "&&", "pip", "install", "--no-index", "--upgrade", "pip",
+            "&&", "pip", "install", "--no-index",
+            f"--find-links={wheelhouse}", CLUSTER_UTILS_PACKAGE_URL,
+        ])
+
+        # Install python requirements if any were provided
+        if any(python_requirements):
+            args.extend([
                 "&&", "pip", "install", "--no-index",
-                    f"--find-links={wheelhouse}", CLUSTER_UTILS_PACKAGE_URL,
-                "&&", "pip", "install", "--no-index",
-                    *[r.requirement_str for r in python_requirements],
-                "&&", *commands
-            ]
-        ]
+                *[r.requirement_str for r in python_requirements]
+            ])
+
+        # Execute user's commands after environment is initialized
+        args.extend(["&&", *[str(c) for c in commands]])
+        return args
 
     def _submit_wait_job(self, dependency_ids: list[int]) -> None:
         """Submit dummy job to make sure all previous jobs are complete before
