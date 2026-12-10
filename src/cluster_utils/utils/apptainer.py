@@ -4,6 +4,8 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+from cluster_utils.utils import confirm_program_installed
+
 logger = logging.getLogger(Path(__file__).name)
 
 
