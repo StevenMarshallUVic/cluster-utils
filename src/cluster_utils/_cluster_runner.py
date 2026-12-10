@@ -393,7 +393,8 @@ class _LoginRunner(ArgParser):
             text=True,
         )
 
-        job_id = int(process.stdout) if process.stdout else None
+        job_id = int(process.stdout.strip().split(";")[0]) \
+            if process.stdout else None
         success = process.returncode == 0
         if success:
             logger.info(
