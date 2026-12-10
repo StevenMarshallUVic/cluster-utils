@@ -5,6 +5,8 @@ Utilities for working with Digital Research Alliance of Canada clusters.
 1. Create virtual environment.
    - On cluster: 
      - `module load StdEnv/2026 python/3.15.2 && virtualenv --no-download .venv && source .venv/bin/activate`
+   - If `virtualenv` command gives errors, you can instead use:
+     - `module load StdEnv/2026 python/3.15.2 && python -m venv .venv && source .venv/bin/activate`
 2. Install this repository as a python package:
     - `pip install git+https://github.com/StevenMarshallUVic/cluster-utils.git`
 3. Run command `cluster-init` to initialize the project file structure.
