@@ -163,6 +163,7 @@ class PythonPackage:
 class ClusterJsonEncoder(json.JSONEncoder):
     """JSON encoder for serializing and deserializing non-standard variables."""
 
+    # TODO: Add encoding callables
     CUSTOM_ENCODING_TYPE_NAME_TO_CALLABLE: dict[str, Callable[[str], Any]] = {
         "Path": Path,
         "RunnerStage": RunnerStage,
