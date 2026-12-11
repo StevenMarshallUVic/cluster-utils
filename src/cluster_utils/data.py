@@ -1492,8 +1492,8 @@ class LoginPaths(ArgParseable, JsonSerializable):
             group: argparse._ArgumentGroup | None = None,
             prefix: str | None = None,
     ) -> None:
-        ProjectPaths.add_arguments(parser, group, prefix)
         RunPaths.add_arguments(parser, group, prefix)
+        ProjectPaths.add_arguments(parser, group, prefix)
 
     @classmethod
     def from_custom_args(
