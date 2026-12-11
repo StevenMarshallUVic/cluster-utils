@@ -9,7 +9,7 @@ import shutil
 import subprocess
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, fields, MISSING
-from datetime import datetime
+from datetime import datetime, date
 from enum import Enum, StrEnum, auto
 from pathlib import Path
 from typing import Any, Self, Callable
@@ -161,17 +161,68 @@ class PythonPackage:
         ]
 
 
+@dataclass(frozen=True)
+class CustomJsonType:
+    var_type: type
+    name: str
+    _encode_callable: Callable[[Any], Any]
+    _decode_callable: Callable[[Any], Any]
+
+    TYPE_KEY = "__type__"
+    VALUE_KEY = "value"
+
+    def encode_item(self, item) -> dict[str, Any]:
+        return {
+            TYPE_KEY: self.name,
+            VALUE_KEY: self._encode_callable(item),
+        }
+
+    def decode_item(self, item: dict[str, Any]) -> var_type:
+        return self._decode_callable(item[self.VALUE_KEY])
+
 class ClusterJsonEncoder(json.JSONEncoder):
     """JSON encoder for serializing and deserializing non-standard variables."""
 
-    # TODO: Add encoding callables
-    CUSTOM_ENCODING_TYPE_NAME_TO_CALLABLE: dict[str, Callable[[str], Any]] = {
-        "Path": Path,
-        "RunnerStage": RunnerStage,
-        "Version": Version,
-        "datetime": datetime.fromisoformat,
-        "tuple": tuple,
-    }
+    CUSTOM_JSON_TYPES: tuple[CustomJsonType, ...] = (
+        CustomJsonType(
+            var_type=Path,
+            name="pathlib.Path",
+            _encode_callable=lambda p: str(p),
+            _decode_callable=Path,
+        ),
+        CustomJsonType(
+            var_type=date,
+            name="datetime.date",
+            _encode_callable=lambda d: d.isoformat(),
+            _decode_callable=date.fromisoformat,
+        ),
+        CustomJsonType(
+            var_type=datetime,
+            name="datetime.datetime",
+            _encode_callable=lambda d: d.isoformat(),
+            _decode_callable=datetime.fromisoformat,
+        ),
+        CustomJsonType(
+            var_type=Version,
+            name="packaging.Version",
+            _encode_callable=lambda v: str(v),
+            _decode_callable=Version,
+        ),
+        CustomJsonType(
+            var_type=RunnerStage,
+            name="cluster_utils.RunnerStage",
+            _encode_callable=lambda r: str(r),
+            _decode_callable=RunnerStage,
+        ),
+        CustomJsonType(
+            var_type=tuple,
+            name="tuple",
+            _encode_callable=lambda t: [cls._encode(i) for i in t],
+            _decode_callable=tuple,
+        ),
+    )
+
+    CUSTOM_TYPES_BY_NAME = {t.name: t for t in CUSTOM_JSON_TYPES}
 
     @classmethod
     def _encode(cls, item) -> Any:
@@ -188,16 +239,10 @@ class ClusterJsonEncoder(json.JSONEncoder):
             Encoded item.
         """
 
-        if isinstance(item, Path):
-            return {"__type__": "Path", "value": str(item)}
-        if isinstance(item, RunnerStage):
-            return {"__type__": "RunnerStage", "value": str(item)}
-        if isinstance(item, Version):
-            return {"__type__": "Version", "value": str(item)}
-        if isinstance(item, datetime):
-            return {"__type__": "datetime", "value": str(item.isoformat())}
-        if isinstance(item, tuple):
-            return {"__type__": "tuple", "value": [cls._encode(i) for i in item]}
+        for custom_type in cls.CUSTOM_JSON_TYPES:
+            if isinstance(item, custom_type.var_type):
+                return custom_type.encode_item(item)
+
         if isinstance(item, dict):
             return {k: cls._encode(v) for k, v in item.items()}
         if isinstance(item, list):
@@ -225,17 +270,19 @@ class ClusterJsonEncoder(json.JSONEncoder):
             Decoded item.
         """
 
-        if "__type__" in item:
-            type_callable = cls.CUSTOM_ENCODING_TYPE_NAME_TO_CALLABLE.get(
-                item["__type__"],
+        if isinstance(item, dict) and CustomJsonType.TYPE_KEY in item.keys():
+            custom_type = cls.CUSTOM_TYPES_BY_NAME.get(
+                item[CustomJsonType.TYPE_KEY],
                 None
             )
-            if type_callable is not None:
-                return type_callable(item["value"])
+            if custom_type is None:
+                raise ValueError(
+                    f"Unsupported JSON custom type: "
+                    f"'{item[CustomJsonType.TYPE_KEY]}'."
+                )
 
-            raise ValueError(
-                f"Unexpected JSON custom type: '{item['__type__']}'"
-            )
+            return custom_type.decode_item(item)
+
         return item
 
 
