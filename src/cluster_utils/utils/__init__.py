@@ -216,6 +216,14 @@ class ClusterJsonEncoder(json.JSONEncoder):
             _decode_callable=RunnerStage,
         ),
         CustomJsonType(
+            var_type=frozendict,
+            name="frozendict",
+            _encode_callable=lambda d: {
+                k: cls._encode(v) for k, v in d.items()
+            },
+            _decode_callable=frozendict,
+        ),
+        CustomJsonType(
             var_type=tuple,
             name="tuple",
             _encode_callable=lambda t: [cls._encode(i) for i in t],
