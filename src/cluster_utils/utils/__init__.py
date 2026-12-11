@@ -339,6 +339,7 @@ class JsonSerializable(ABC):
             self,
             output_json: Path,
             parents: bool = True,
+            overwrite: bool = False,
             **kwargs
     ) -> None:
         """Write JSON file with all fields of dataclass serialized as a
@@ -350,9 +351,26 @@ class JsonSerializable(ABC):
             Path to write JSON file to.
         parents
             Whether to create parent directory if it doesn't exist.
+        overwrite
+            Whether to overwrite an existing JSON at the same path.
+            If False, raises an error if a file already exists at the path.
         kwargs
             Keyword arguments to pass to `json.dump`.
+
+        Raises
+        ------
+        FileExistsError
+            If ``overwrite=False`` and a file already exists at ``output_json``.
+        FileNotFoundError
+            If JSON file was not found after writing.
         """
+
+        if output_json.is_file() and not overwrite:
+                raise FileExistsError(
+                    f"File already exists at '{output_json}'. "
+                    "Refusing to overwrite "
+                    "(use `overwrite=True` if you want to overwrite)."
+                )
 
         if parents:
             output_json.parent.mkdir(exist_ok=True, parents=True)
@@ -365,6 +383,11 @@ class JsonSerializable(ABC):
                 **kwargs
             )
 
+        if not output_json.is_file():
+            raise FileNotFoundError(
+                f"Failed to create JSON at '{output_json}'."
+            )
+
     @classmethod
     def from_json(cls, input_json: Path):
         """Create instance of dataclass with fields populated from JSON file.
@@ -373,7 +396,15 @@ class JsonSerializable(ABC):
         ----------
         input_json
             JSON file to read data from.
+
+        Raises
+        ------
+        FileNotFoundError
+            If ``input_json`` is not a path to a JSON file.
         """
+
+        if not input_json.is_file():
+            raise FileNotFoundError(f"Could not find JSON at '{input_json}'.")
 
         with open(input_json, "r") as json_file:
             # noinspection argument-list
