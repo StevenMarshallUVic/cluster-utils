@@ -1758,6 +1758,6 @@ class ArrayJobInstanceParams(ArgParseable):
             help="(Optional) 0-based index of array job instance. "
                  f"When not provided, uses '{SLURM_ARRAY_JOB_INDEX_ENV_VAR}' "
                  "environment variable.",
-            type=int | None,
+            type=int,
             default=os.getenv(SLURM_ARRAY_JOB_INDEX_ENV_VAR, None),
         )
