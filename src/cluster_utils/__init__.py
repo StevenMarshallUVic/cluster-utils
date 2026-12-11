@@ -8,7 +8,8 @@ from packaging.version import Version
 
 SRC_ROOT_DIR = Path(__file__).parent
 CLUSTER_UTILS_PACKAGE_NAME = "cam-cluster-utils"
-CLUSTER_UTILS_PACKAGE_URL = "git+https://github.com/StevenMarshallUVic/cluster-utils.git"
+# TODO: Replace with main branch once testing complete
+CLUSTER_UTILS_PACKAGE_URL = "git+https://github.com/StevenMarshallUVic/cluster-utils.git@iss"
 
 VENV_ENV_VAR = "VIRTUAL_ENV"
 SLURM_ARRAY_JOB_INDEX_ENV_VAR = "SLURM_ARRAY_TASK_ID"
