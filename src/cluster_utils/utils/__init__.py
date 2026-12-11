@@ -173,8 +173,8 @@ class CustomJsonType:
 
     def encode_item(self, item) -> dict[str, Any]:
         return {
-            TYPE_KEY: self.name,
-            VALUE_KEY: self._encode_callable(item),
+            self.TYPE_KEY: self.name,
+            self.VALUE_KEY: self._encode_callable(item),
         }
 
     def decode_item(self, item: dict[str, Any]) -> var_type:
