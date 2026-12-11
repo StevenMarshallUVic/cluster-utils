@@ -25,6 +25,10 @@ class ProjectInitParams(ArgParseable):
     project_dir: Path
     force: bool = False
 
+    def __post_init__(self):
+        # Resolve paths
+        object.__setattr__(self, "project_dir", self.project_dir.resolve())
+
     @property
     def project_paths(self) -> ProjectPaths:
         return ProjectPaths(self.project_dir)

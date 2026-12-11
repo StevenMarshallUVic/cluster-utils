@@ -731,6 +731,12 @@ class ProjectPaths(ArgParseable, JsonSerializable):
     HOME_ENV_VAR = "HOME"
     SCRATCH_ENV_VAR = "SCRATCH"
 
+    def __post_init__(self):
+        # Resolve paths
+        object.__setattr__(self, "project_dir", self.project_dir.resolve())
+        object.__setattr__(self, "scratch_dir", self.scratch_dir.resolve())
+        object.__setattr__(self, "home_dir", self.home_dir.resolve())
+
     @property
     def pyproject_toml(self) -> Path:
         """TOML file containing configuration options for project."""
@@ -873,6 +879,13 @@ class RunPaths(ArgParseable, JsonSerializable):
     input_path: Path | None = None
 
     SLURM_PARAMS_JSON_SUFFIX = "_slurm_params.json"
+
+    def __post_init__(self):
+        # Resolve paths
+        object.__setattr__(self, "run_dir", self.run_dir.resolve())
+
+        if self.input_path:
+            object.__setattr__(self, "input_path", self.input_path.resolve())
 
     @property
     def input_dir(self) -> Path:
@@ -1705,6 +1718,15 @@ class ArrayJobInstanceParams(ArgParseable):
     run_paths_json: Path
     attempt_index: int
     array_job_index: int | None = None
+
+    def __post_init__(self):
+        # Resolve paths
+        object.__setattr__(self, "compute_dir", self.compute_dir.resolve())
+        object.__setattr__(
+            self,
+            "run_paths_json",
+            self.run_paths_json.resolve()
+        )
 
     @classmethod
     def add_arguments(

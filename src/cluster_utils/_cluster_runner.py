@@ -336,7 +336,9 @@ class _LoginRunner(ArgParser):
             job_log_str,
         )
         compute_job_args = job.compute_job_args()
-        cli_project_paths = CliProjectPaths(self.paths.project_paths.project_dir)
+        cli_project_paths = CliProjectPaths(
+            self.paths.project_paths.project_dir
+        )
         config = ClusterUtilsConfig.from_toml(cli_project_paths.pyproject_toml)
 
         requirements_file = config.compute_environment.requirements_file
@@ -351,9 +353,12 @@ class _LoginRunner(ArgParser):
         wrap_args = self._build_slurm_job_python_wrap_args(
             commands=[
                 "cluster-compute",
-                "--project-dir", self.paths.project_paths.project_dir,
-                "--attempt-index", str(self.paths.attempt_paths.attempt_index),
-                "--run-paths-json", self.paths.run_paths.run_paths_json,
+                "--project-dir",
+                    self.paths.project_paths.project_dir.resolve(),
+                "--attempt-index",
+                    str(self.paths.attempt_paths.attempt_index),
+                "--run-paths-json",
+                    self.paths.run_paths.run_paths_json.resolve(),
                 *(compute_job_args if compute_job_args is not None else [])
             ],
             modules=config.compute_environment.modules,
@@ -1020,7 +1025,7 @@ def _find_user_workflow_class_from_args(
     """
 
     args, _ = _build_argument_parser().parse_known_args(arguments)
-    paths = CliProjectPaths(args.project_dir)
+    paths = CliProjectPaths(args.project_dir.resolve())
     if not paths.pyproject_toml.is_file():
         raise FileNotFoundError(
             f"Could not find config TOML at '{paths.pyproject_toml}'. "

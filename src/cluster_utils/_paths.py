@@ -86,6 +86,10 @@ class ProjectPaths:
 
     VENV_DIR_NAME = ".venv"
 
+    def __post_init__(self):
+        # Resolve paths
+        object.__setattr__(self, "project_dir", self.project_dir.resolve())
+
     @property
     def venv_paths(self) -> VenvPaths:
         return VenvPaths(self.project_dir / self.VENV_DIR_NAME)

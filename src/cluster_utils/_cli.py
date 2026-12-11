@@ -107,7 +107,7 @@ def update(arguments: Iterable[str] | None = None) -> None:
     logger.debug("Command line arguments parsed!")
 
     logger.debug("Reading data from arguments...")
-    paths = ProjectPaths(args.project_dir)
+    paths = ProjectPaths(args.project_dir.resolve())
     if not paths.pyproject_toml.is_file():
         raise FileNotFoundError(
             f"Could not find config TOML at '{paths.pyproject_toml}'. "
