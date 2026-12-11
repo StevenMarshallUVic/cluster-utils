@@ -190,17 +190,18 @@ class ClusterJsonEncoder(json.JSONEncoder):
             _encode_callable=lambda p: str(p),
             _decode_callable=Path,
         ),
-        CustomJsonType(
-            var_type=datetime.date,
-            name="datetime.date",
-            _encode_callable=lambda d: d.isoformat(),
-            _decode_callable=datetime.date.fromisoformat,
-        ),
+        # Must come before datetime.date since datetime is subclass of date
         CustomJsonType(
             var_type=datetime.datetime,
             name="datetime.datetime",
             _encode_callable=lambda dt: dt.isoformat(),
             _decode_callable=datetime.datetime.fromisoformat,
+        ),
+        CustomJsonType(
+            var_type=datetime.date,
+            name="datetime.date",
+            _encode_callable=lambda d: d.isoformat(),
+            _decode_callable=datetime.date.fromisoformat,
         ),
         CustomJsonType(
             var_type=Version,
