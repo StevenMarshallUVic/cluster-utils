@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 import argparse
+import datetime
 import json
 import logging
 import os
@@ -9,7 +10,6 @@ import shutil
 import subprocess
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, fields, MISSING
-from datetime import datetime, date
 from enum import Enum, StrEnum, auto
 from pathlib import Path
 from typing import Any, Self, Callable
@@ -191,16 +191,16 @@ class ClusterJsonEncoder(json.JSONEncoder):
             _decode_callable=Path,
         ),
         CustomJsonType(
-            var_type=date,
+            var_type=datetime.date,
             name="datetime.date",
             _encode_callable=lambda d: d.isoformat(),
-            _decode_callable=date.fromisoformat,
+            _decode_callable=datetime.date.fromisoformat,
         ),
         CustomJsonType(
-            var_type=datetime,
+            var_type=datetime.datetime,
             name="datetime.datetime",
-            _encode_callable=lambda d: d.isoformat(),
-            _decode_callable=datetime.fromisoformat,
+            _encode_callable=lambda dt: dt.isoformat(),
+            _decode_callable=datetime.datetime.fromisoformat,
         ),
         CustomJsonType(
             var_type=Version,
