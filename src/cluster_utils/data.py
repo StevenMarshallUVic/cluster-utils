@@ -1312,7 +1312,7 @@ class AttemptPaths(JsonSerializable):
             case SlurmJobType.ARRAY:
                 return self.logs_dir / f"{job.job_name()}-%A_%a.log"
             case SlurmJobType.SINGLE:
-                return self.logs_dir / f"{job.job_name()}.log"
+                return self.logs_dir / f"{job.job_name()}-%A.log"
             case _:
                 raise NotImplementedError(
                     f"Unsupported slurm job type: '{job.job_type()}'."
