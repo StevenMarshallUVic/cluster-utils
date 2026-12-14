@@ -220,11 +220,19 @@ class ClusterJsonEncoder(json.JSONEncoder):
             _decode_callable=RunnerStage,
         ),
         CustomJsonType(
+            var_type=MappingProxyType,
+            name="MappingProxyType",
+            _encode_callable=lambda t: ClusterJsonEncoder._encode(
+                dict(t)
+            ),
+            _decode_callable=MappingProxyType,
+        ),
+        CustomJsonType(
             var_type=tuple,
             name="tuple",
-            _encode_callable=lambda t: [
-                ClusterJsonEncoder._encode(i) for i in t
-            ],
+            _encode_callable=lambda t: ClusterJsonEncoder._encode(
+                list(t)
+            ),
             _decode_callable=tuple,
         ),
     )
