@@ -1,7 +1,8 @@
 from __future__ import annotations
+
 import logging
 from functools import cache
-from logging import StreamHandler, Handler, Logger, Formatter
+from logging import Formatter, Handler, Logger, StreamHandler
 from logging.handlers import MemoryHandler
 
 from cluster_utils import IS_DEV_ENVIRONMENT

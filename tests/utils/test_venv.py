@@ -3,18 +3,23 @@
 import os
 import subprocess
 
-import pytest
-
-from cluster_utils import CLUSTER_UTILS_PACKAGE_URL, CLUSTER_UTILS_PACKAGE_NAME, \
-    get_cluster_utils_version
+from cluster_utils import (
+    CLUSTER_UTILS_PACKAGE_URL,
+    get_cluster_utils_version,
+)
 from cluster_utils._paths import VenvPaths
-from cluster_utils.utils.venv import VenvCreator, PythonPackage, CLUSTER_UTILS_PACKAGE, get_project_version
+from cluster_utils.utils.venv import (
+    CLUSTER_UTILS_PACKAGE,
+    PythonPackage,
+    VenvCreator,
+    get_project_version,
+)
 
 VENV_ENV_VAR = "VIRTUAL_ENV"
 
 
 def test_get_project_version(project_dir):
-    subprocess.run(["pip", "install", "-e", "."])
+    subprocess.run(["pip", "install", "-e", "."], check=False)
     assert get_project_version(project_dir) == get_cluster_utils_version()
 
 

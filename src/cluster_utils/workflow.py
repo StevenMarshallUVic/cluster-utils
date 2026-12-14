@@ -1,10 +1,10 @@
 """Classes for running jobs on a cluster."""
 
-from abc import abstractmethod, ABC
+from abc import ABC, abstractmethod
 from pathlib import Path
 
-from cluster_utils.data import SlurmJob, RunPaths, LoginPaths, ComputePaths
-from cluster_utils.utils import staticclass, ArgParseable
+from cluster_utils.data import ComputePaths, LoginPaths, RunPaths, SlurmJob
+from cluster_utils.utils import ArgParseable, staticclass
 
 
 @staticclass

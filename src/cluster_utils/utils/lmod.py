@@ -7,6 +7,7 @@ NOTE: Must be backward compatible with python 3.9.25 for use on clusters.
 """
 
 from __future__ import annotations
+
 import logging
 import os
 import sys

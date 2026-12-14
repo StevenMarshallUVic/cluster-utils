@@ -4,6 +4,7 @@ NOTE: Must be backward compatible with python 3.9.25 for use on clusters.
 """
 
 from __future__ import annotations
+
 try:
     import tomllib
 except ModuleNotFoundError:
@@ -12,6 +13,8 @@ except ModuleNotFoundError:
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
+
 # Cannot import Self due to cluster defaulting to python 3.9
 from typing import Any, TypeVar
 
@@ -31,7 +34,7 @@ class GeneralConfig:
     workflow_script_rel_path: Path
     default_account: str | None = None
     additional_versions: MappingProxyType[str, str] = field(
-        default_factory=lambda: MappingProxyType(dict())
+        default_factory=lambda: MappingProxyType({})
     )
 
     def get_workflow_script_path(self, project_dir: Path) -> Path:

@@ -36,6 +36,7 @@ cluster_utils = ["templates/*"]
 
 [tool.ruff]
 target-version = "py313"
+line-length = 80
 
 [project.scripts]
 cluster-update = "cluster_utils._cli:update"

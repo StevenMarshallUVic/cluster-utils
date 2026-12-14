@@ -1,9 +1,7 @@
 import logging
 from pathlib import Path
 
-from cluster_utils.data import SlurmJob, SlurmDependencyType, SlurmJobType
-from cluster_utils.workflow import FullWorkflow, LoginWorkflow, ComputeWorkflow
-
+from cluster_utils.workflow import ComputeWorkflow, FullWorkflow, LoginWorkflow
 
 logger = logging.getLogger(Path(__file__).name)
 

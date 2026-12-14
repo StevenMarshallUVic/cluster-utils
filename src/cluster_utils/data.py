@@ -7,20 +7,24 @@ import logging
 import os
 import shutil
 from abc import ABC, abstractmethod
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
-from enum import auto, StrEnum
+from enum import StrEnum, auto
 from math import ceil
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, ClassVar, cast, Self
+from typing import Any, ClassVar, Self, cast
 
 from packaging.version import Version
 
-from cluster_utils import get_project_dir, SLURM_TMP_DIR_ENV_VAR, \
-    SLURM_ARRAY_JOB_INDEX_ENV_VAR, SBATCH_ACCOUNT_ENV_VAR, \
-    get_cluster_utils_version
+from cluster_utils import (
+    SBATCH_ACCOUNT_ENV_VAR,
+    SLURM_ARRAY_JOB_INDEX_ENV_VAR,
+    SLURM_TMP_DIR_ENV_VAR,
+    get_cluster_utils_version,
+    get_project_dir,
+)
 from cluster_utils._config import ClusterUtilsConfig
 from cluster_utils.utils import ArgParseable, JsonSerializable, staticclass
 from cluster_utils.utils.io import sanitize_name
@@ -190,13 +194,11 @@ class SlurmJob(ABC):
     @abstractmethod
     def job_name(cls) -> str:
         """Name of job. Will be used in file system and logs."""
-        pass
 
     @classmethod
     @abstractmethod
     def slurm_job_name(cls) -> str:
         """Name of Slurm job. Will be shown in slurm job displays."""
-        pass
 
     @classmethod
     @abstractmethod
@@ -204,7 +206,6 @@ class SlurmJob(ABC):
         """Default RAM to allocate if an override is not
         provided on the command line.
         """
-        pass
 
     @classmethod
     @abstractmethod
@@ -212,7 +213,6 @@ class SlurmJob(ABC):
         """Default runtime to allocate if an override is not
         provided on the command line.
         """
-        pass
 
     @classmethod
     @abstractmethod
@@ -561,11 +561,13 @@ class AttemptMetadata(JsonSerializable):
     """
 
     project_version: Version
-    cluster_utils_version: Version = get_cluster_utils_version()
-    additional_versions: MappingProxyType[str, str] = field(
-        default_factory=lambda: MappingProxyType(dict())
+    cluster_utils_version: Version = field(
+        default_factory=get_cluster_utils_version
     )
-    start_time: datetime = datetime.now()
+    additional_versions: MappingProxyType[str, str] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
+    start_time: datetime = field(default_factory=datetime.now)
 
     # noinspection unreachable-code
     def __post_init__(self):
@@ -778,10 +780,10 @@ class ProjectPaths(ArgParseable, JsonSerializable):
             group,
             prefix,
             "--account",
-            help=f"(Optional) Digital Research Alliance of Canada account to "
-                 f"charge usage to. "
-                 f"When not supplied, attempts to find value "
-                 f"in pyproject.toml or environment.",
+            help="(Optional) Digital Research Alliance of Canada account to "
+                 "charge usage to. "
+                 "When not supplied, attempts to find value "
+                 "in pyproject.toml or environment.",
             type=str,
         )
         add_argument_to_parser(
@@ -1041,7 +1043,7 @@ class RunPaths(ArgParseable, JsonSerializable):
         if output_dir is None:
             output_dir = self.output_dir
 
-        completed_ids = list()
+        completed_ids = []
         if output_dir.is_dir():
             for output_path in sorted(output_dir.iterdir()):
                 output_id = self._get_stem_of_path_with_features(
@@ -1675,7 +1677,6 @@ class ArrayJobData(JsonSerializable):
         # Populate job array data directory
         array_job_data_jsons = []
         for array_job_index in range(
-                0,
                 cls.calculate_job_count(input_paths, batch_size)
         ):
             array_job_data_dir.mkdir(parents=True, exist_ok=True)

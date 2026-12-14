@@ -120,7 +120,7 @@ def test_construct_apptainer_exec_args(tmp_path):
             capture_output=True,
             text=True,
             encoding="utf-8",
-            # check=True,
+            check=False,
         ).stdout.strip() == env_var_value
 
         # Confirm that clean_env hides environment vars
@@ -134,6 +134,7 @@ def test_construct_apptainer_exec_args(tmp_path):
             capture_output=True,
             text=True,
             encoding="utf-8",
+            check=False,
         ).returncode == 1
 
         # Confirm that contain_all hides environment vars
@@ -147,6 +148,7 @@ def test_construct_apptainer_exec_args(tmp_path):
             capture_output=True,
             text=True,
             encoding="utf-8",
+            check=False,
         ).returncode == 1
     finally:
         os.unsetenv(env_var_name)
@@ -170,6 +172,7 @@ def test_construct_apptainer_exec_args(tmp_path):
         capture_output=True,
         text=True,
         encoding="utf-8",
+        check=False,
     ).returncode == 1
 
     # Confirm that bound path exists
@@ -184,6 +187,7 @@ def test_construct_apptainer_exec_args(tmp_path):
         capture_output=True,
         text=True,
         encoding="utf-8",
+        check=False,
     ).returncode == 0
 
     # Create tmp dir for use as working directory
@@ -206,6 +210,7 @@ def test_construct_apptainer_exec_args(tmp_path):
         capture_output=True,
         text=True,
         encoding="utf-8",
+        check=False,
     ).returncode == 1
 
     # Confirm that home dir is user's home dir when not contain_all

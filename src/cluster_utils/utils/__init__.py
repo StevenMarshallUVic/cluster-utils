@@ -1,6 +1,7 @@
 """Utilities used when running jobs on a cluster."""
 
 from __future__ import annotations
+
 import argparse
 import datetime
 import json
@@ -9,10 +10,12 @@ import os
 import shutil
 import subprocess
 from abc import ABC, abstractmethod
-from dataclasses import asdict, dataclass, fields, MISSING
+from collections.abc import Callable
+from dataclasses import MISSING, asdict, dataclass, fields
 from enum import Enum, StrEnum, auto
 from pathlib import Path
-from typing import Any, Self, Callable
+from types import MappingProxyType
+from typing import Any, Self
 
 from packaging.version import Version
 
@@ -178,7 +181,7 @@ class CustomJsonType:
             self.VALUE_KEY: self._encode_callable(item),
         }
 
-    def decode_item(self, item: dict[str, Any]) -> var_type:
+    def decode_item(self, item: dict[str, Any]) -> Any:
         return self._decode_callable(item[self.VALUE_KEY])
 
 class ClusterJsonEncoder(json.JSONEncoder):
@@ -219,12 +222,16 @@ class ClusterJsonEncoder(json.JSONEncoder):
         CustomJsonType(
             var_type=tuple,
             name="tuple",
-            _encode_callable=lambda t: [cls._encode(i) for i in t],
+            _encode_callable=lambda t: [
+                ClusterJsonEncoder._encode(i) for i in t
+            ],
             _decode_callable=tuple,
         ),
     )
 
-    CUSTOM_TYPES_BY_NAME = {t.name: t for t in CUSTOM_JSON_TYPES}
+    CUSTOM_TYPES_BY_NAME = MappingProxyType(
+        {t.name: t for t in CUSTOM_JSON_TYPES}
+    )
 
     @classmethod
     def _encode(cls, item) -> Any:
@@ -272,7 +279,7 @@ class ClusterJsonEncoder(json.JSONEncoder):
             Decoded item.
         """
 
-        if isinstance(item, dict) and CustomJsonType.TYPE_KEY in item.keys():
+        if isinstance(item, dict) and CustomJsonType.TYPE_KEY in item:
             custom_type = cls.CUSTOM_TYPES_BY_NAME.get(
                 item[CustomJsonType.TYPE_KEY],
                 None
@@ -308,7 +315,7 @@ class EnumAction(argparse.Action):
         # Generate choices from the Enum
         kwargs.setdefault("choices", tuple(e.name for e in enum_type))
 
-        super(EnumAction, self).__init__(**kwargs)
+        super().__init__(**kwargs)
 
         self._enum = enum_type
 
@@ -524,6 +531,6 @@ def confirm_program_installed(program: str) -> None:
     """
 
     if not shutil.which(program):
-        raise EnvironmentError(
+        raise OSError(
             f"Command '{program}' not found. Are you sure it's installed?"
         )

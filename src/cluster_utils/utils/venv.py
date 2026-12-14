@@ -4,20 +4,21 @@ NOTE: Must be backward compatible with python 3.9.25 for use on clusters.
 """
 
 from __future__ import annotations
+
 import logging
 import os
 import subprocess
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Iterable
 
-from setuptools_scm import get_version
 from packaging.version import Version
+from setuptools_scm import get_version
 
 from cluster_utils import CLUSTER_UTILS_PACKAGE_NAME, CLUSTER_UTILS_PACKAGE_URL
 from cluster_utils._paths import VenvPaths
-from cluster_utils.utils import PythonPackage, ON_CLUSTER
+from cluster_utils.utils import ON_CLUSTER, PythonPackage
 
 logger = logging.getLogger(Path(__file__).name)
 
@@ -60,7 +61,7 @@ class VenvCreator:
     """
 
     paths: VenvPaths
-    requirements: tuple[PythonPackage, ...] = tuple()
+    requirements: tuple[PythonPackage, ...] = ()
     cluster_utils_branch: str | None = None
 
     @property
@@ -95,7 +96,7 @@ class VenvCreator:
         else:
             if CLUSTER_UTILS_PACKAGE.link is None:
                 raise RuntimeError(
-                    f"Cluster utils package must have `link` field assigned."
+                    "Cluster utils package must have `link` field assigned."
                 )
 
             cluster_utils_package = replace(
@@ -105,9 +106,9 @@ class VenvCreator:
                 )
             )
 
-        return tuple([
+        return (
             cluster_utils_package,
-        ])
+        )
 
     @property
     def _all_requirements(self) -> list[PythonPackage]:

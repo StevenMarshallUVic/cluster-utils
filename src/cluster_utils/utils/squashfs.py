@@ -5,7 +5,6 @@ https://docs.kernel.org/filesystems/squashfs.html
 """
 
 import logging
-import shutil
 import subprocess
 from enum import StrEnum
 from pathlib import Path

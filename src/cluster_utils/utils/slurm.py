@@ -4,7 +4,6 @@ from types import MappingProxyType
 from cluster_utils import Cluster
 from cluster_utils.utils import ON_CLUSTER
 
-
 CLUSTER_TO_GPUS: MappingProxyType[Cluster, tuple[str, ...]] = MappingProxyType({
     Cluster.FIR: ("h100",),
     Cluster.NARVAL: ("a100",),
@@ -34,6 +33,7 @@ def get_scontrol_config() -> dict[str, str]:
         capture_output=True,
         text=True,
         encoding="utf-8",
+        check=False,
     )
     if process.returncode != 0:
         raise RuntimeError(
@@ -73,9 +73,7 @@ def get_current_cluster() -> Cluster | None:
     return Cluster(cluster_name) if cluster_name else None
 
 
-def get_gpus_for_cluster(
-        cluster: Cluster | None = get_current_cluster()
-) -> tuple[str, ...]:
+def get_gpus_for_cluster(cluster: Cluster | None = None) -> tuple[str, ...]:
     """Get the available GPUs for a cluster.
 
     Parameters
@@ -91,6 +89,9 @@ def get_gpus_for_cluster(
     """
 
     if cluster is None:
-        return tuple()
+        cluster = get_current_cluster()
 
-    return CLUSTER_TO_GPUS.get(cluster, tuple())
+    if cluster is None:
+        return ()
+
+    return CLUSTER_TO_GPUS.get(cluster, ())

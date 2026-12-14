@@ -15,12 +15,11 @@ from collections.abc import Iterable
 from logging import StreamHandler
 from pathlib import Path
 
-from cluster_utils import get_project_dir, get_cluster_utils_version
+from cluster_utils import get_cluster_utils_version, get_project_dir
 from cluster_utils._config import ClusterUtilsConfig
 from cluster_utils._paths import ProjectPaths
 from cluster_utils.data import add_argument_to_parser
-from cluster_utils.utils import PythonPackage, ON_CLUSTER
-from cluster_utils.utils import io, project_init
+from cluster_utils.utils import ON_CLUSTER, PythonPackage, io, project_init
 from cluster_utils.utils.logging import get_logging_manager
 from cluster_utils.utils.venv import VenvCreator
 
@@ -211,18 +210,20 @@ def perform_run(arguments: Iterable[str] | None = None) -> None:
     subprocess.Popen(
         [
             "bash", "-c",
-            f"source {paths.venv_paths.venv_activate_script} "
-            f"&& python -u -m cluster_utils._cluster_runner "
-            f"--log-level {logger.getEffectiveLevel()} "
-            f"--project-dir {paths.project_dir} "
-            f"{' '.join(sys.argv[1:])}"
+            (
+                f"source {paths.venv_paths.venv_activate_script} "
+                f"&& python -u -m cluster_utils._cluster_runner "
+                f"--log-level {logger.getEffectiveLevel()} "
+                f"--project-dir {paths.project_dir} "
+                f"{' '.join(sys.argv[1:])}"
+            ),
         ],
         env=os.environ.copy(),
         stdin=subprocess.DEVNULL,
         start_new_session=True,
         encoding="utf-8",
     )
-    exit(0)
+    sys.exit(0)
 
 
 def perform_compute(arguments: Iterable[str] | None = None) -> None:
@@ -235,7 +236,7 @@ def perform_compute(arguments: Iterable[str] | None = None) -> None:
     """
 
     logger.debug("Parsing compute command line arguments...")
-    from cluster_utils._cluster_runner import main, RunnerStage
+    from cluster_utils._cluster_runner import RunnerStage, main
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument(
         "-h", "--help",

@@ -7,25 +7,51 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterable
-from dataclasses import dataclass, asdict
-from logging import StreamHandler, FileHandler
+from dataclasses import asdict, dataclass
+from logging import FileHandler, StreamHandler
 from pathlib import Path
-from typing import Self, ClassVar, Any
+from typing import Any, ClassVar, Self
 
-from cluster_utils import SLURM_JOB_NAME_ENV_VAR, SLURM_TMP_DIR_ENV_VAR, CLUSTER_UTILS_PACKAGE_URL
-from cluster_utils.utils.logging import DEFAULT_LOG_LEVEL, get_logging_manager
-from cluster_utils._config import ClusterUtilsConfig, WORKFLOW_SCRIPT_TOML_FIELD_NAME
+from cluster_utils import (
+    CLUSTER_UTILS_PACKAGE_URL,
+    SLURM_JOB_NAME_ENV_VAR,
+    SLURM_TMP_DIR_ENV_VAR,
+)
+from cluster_utils._config import (
+    WORKFLOW_SCRIPT_TOML_FIELD_NAME,
+    ClusterUtilsConfig,
+)
 from cluster_utils._paths import ComputePaths as CliComputePaths
 from cluster_utils._paths import ProjectPaths as CliProjectPaths
+from cluster_utils.data import (
+    ArrayJobData,
+    ArrayJobInstanceParams,
+    AttemptMetadata,
+    AttemptPaths,
+    ComputeNodePaths,
+    ComputePaths,
+    LoginPaths,
+    ProjectPaths,
+    RunMetadata,
+    RunPaths,
+    SlurmDependencies,
+    SlurmDependency,
+    SlurmDependencyType,
+    SlurmJob,
+    SlurmJobType,
+    SlurmParams,
+)
+from cluster_utils.utils import (
+    ON_CLUSTER,
+    ArgParseable,
+    EnumAction,
+    PythonPackage,
+    RunnerStage,
+)
+from cluster_utils.utils.logging import DEFAULT_LOG_LEVEL, get_logging_manager
 from cluster_utils.utils.venv import VenvCreator, VenvPaths
-from cluster_utils.data import ArrayJobData, LoginPaths, SlurmParams, \
-    SlurmJobType, SlurmDependencies, SlurmDependency, ArrayJobInstanceParams, \
-    SlurmJob, ComputePaths, ComputeNodePaths, RunPaths, AttemptPaths, \
-    ProjectPaths, SlurmDependencyType, AttemptMetadata, RunMetadata
-from cluster_utils.utils import EnumAction, RunnerStage, ArgParseable, \
-    ON_CLUSTER, PythonPackage
 from cluster_utils.workflow import FullWorkflow
-from cluster_utils.workflow_utils import find_subclasses_in_script, ArgParser
+from cluster_utils.workflow_utils import ArgParser, find_subclasses_in_script
 
 logger = logging.getLogger(Path(__file__).name)
 
@@ -106,7 +132,7 @@ class _LoginRunner(ArgParser):
 
         logger.debug("Checking for missing outputs...")
         job_to_missing_outputs = self._get_missing_outputs_for_jobs()
-        if any([len(o) > 0 for o in job_to_missing_outputs.values()]):
+        if any(len(o) > 0 for o in job_to_missing_outputs.values()):
             logger.warning(
                 "The following jobs are missing one or more outputs, "
                 "skipping post-processing:\n\t - %s",
@@ -279,7 +305,7 @@ class _LoginRunner(ArgParser):
 
                 depends.append(SlurmDependency(
                     depend_type,
-                    tuple([slurm_id]),
+                    (slurm_id,),
                 ))
             dependencies = SlurmDependencies(
                 dependencies=tuple(depends),
@@ -347,7 +373,7 @@ class _LoginRunner(ArgParser):
             requirements=tuple(
                 PythonPackage.from_requirements_txt(requirements_file)
             ) if (requirements_file and requirements_file.is_file())
-            else tuple(),
+            else (),
         )
 
         wrap_args = self._build_slurm_job_python_wrap_args(
@@ -397,6 +423,7 @@ class _LoginRunner(ArgParser):
             capture_output=True,
             text=True,
             encoding="utf-8",
+            check=False,
         )
 
         job_id = int(process.stdout.strip().split(";")[0]) \
@@ -485,12 +512,12 @@ class _LoginRunner(ArgParser):
             return
 
         dependencies = SlurmDependencies(
-            tuple([
+            (
                 SlurmDependency(
                     SlurmDependencyType.AFTER_ANY,
                     tuple(dependency_ids)
-                )
-            ]),
+                ),
+            ),
             require_all_dependencies=True,
         )
         logger.info("Waiting for jobs to complete...")
@@ -515,6 +542,7 @@ class _LoginRunner(ArgParser):
                     "--wait",
                     '--wrap="true"',
                 ],
+                check=False,
             )
         logger.info("All jobs complete!")
 
@@ -1094,7 +1122,7 @@ def main(arguments: Iterable[str] | None = None) -> None:
             "Something went wrong during running of stage. "
             "See logs for details."
         )
-        exit(1)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

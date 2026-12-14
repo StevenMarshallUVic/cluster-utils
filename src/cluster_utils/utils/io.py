@@ -4,6 +4,7 @@ NOTE: Must be backward compatible with python 3.9.25 for use on clusters.
 """
 
 from __future__ import annotations
+
 import re
 from collections.abc import Iterable
 from pathlib import Path
