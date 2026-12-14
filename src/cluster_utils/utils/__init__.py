@@ -38,7 +38,8 @@ def pickle_mapping_proxy(mp) -> tuple[type, Any]:
         Tuple in format for use with ``copyreg.pickle``.
     """
 
-    return MappingProxyType, (ClusterJsonEncoder().encode(mp),)
+    return MappingProxyType, (dict(mp),)
+    # return MappingProxyType, (ClusterJsonEncoder().encode(mp),)
 
 
 copyreg.pickle(MappingProxyType, pickle_mapping_proxy)
