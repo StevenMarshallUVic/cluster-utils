@@ -371,6 +371,7 @@ class JsonSerializable(ABC):
             Data converted to a dictionary with MappingProxyTypes encoded.
         """
 
+        print(data)
         return {
             k: cls.json_encoder()().encode(v)
             if isinstance(v, MappingProxyType) else v
@@ -408,11 +409,11 @@ class JsonSerializable(ABC):
         """
 
         if output_json.is_file() and not overwrite:
-                raise FileExistsError(
-                    f"File already exists at '{output_json}'. "
-                    "Refusing to overwrite "
-                    "(use `overwrite=True` if you want to overwrite)."
-                )
+            raise FileExistsError(
+                f"File already exists at '{output_json}'. "
+                "Refusing to overwrite "
+                "(use `overwrite=True` if you want to overwrite)."
+            )
 
         if parents:
             output_json.parent.mkdir(exist_ok=True, parents=True)
