@@ -1,6 +1,7 @@
 import logging
 import subprocess
 import tempfile
+from collections.abc import Iterable
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -27,7 +28,7 @@ def definition_file_from_str(definition: str, **kwargs):
 
     with tempfile.NamedTemporaryFile(**kwargs) as tmp_file:
         path = Path(tmp_file.name)
-        path.write_text(definition)
+        path.write_text(definition, encoding="utf-8")
         yield path
 
 

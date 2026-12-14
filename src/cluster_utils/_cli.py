@@ -220,6 +220,7 @@ def perform_run(arguments: Iterable[str] | None = None) -> None:
         env=os.environ.copy(),
         stdin=subprocess.DEVNULL,
         start_new_session=True,
+        encoding="utf-8",
     )
     exit(0)
 

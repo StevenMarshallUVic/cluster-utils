@@ -1,10 +1,11 @@
 import subprocess
+from types import MappingProxyType
 
 from cluster_utils import Cluster
 from cluster_utils.utils import ON_CLUSTER
 
 
-CLUSTER_TO_GPUS: frozendict[Cluster, tuple[str, ...]] = frozendict({
+CLUSTER_TO_GPUS: MappingProxyType[Cluster, tuple[str, ...]] = MappingProxyType({
     Cluster.FIR: ("h100",),
     Cluster.NARVAL: ("a100",),
     Cluster.NIBI: ("h100",),
@@ -31,7 +32,8 @@ def get_scontrol_config() -> dict[str, str]:
     process = subprocess.run(
         ["scontrol", "show", "config"],
         capture_output=True,
-        text=True
+        text=True,
+        encoding="utf-8",
     )
     if process.returncode != 0:
         raise RuntimeError(

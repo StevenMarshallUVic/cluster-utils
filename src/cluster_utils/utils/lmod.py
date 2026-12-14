@@ -73,7 +73,12 @@ def filter_empty_fd_lines():
 
         # Read captured bytes, decode, and write back non-empty lines
         for captured_pipe in [out_r, err_r]:
-            with os.fdopen(captured_pipe, "r", errors="replace") as out:
+            with os.fdopen(
+                    captured_pipe,
+                    "r",
+                    errors="replace",
+                    encoding="utf-8",
+            ) as out:
                 output = out.read().strip()
                 if output:
                     sys.stdout.write(output)

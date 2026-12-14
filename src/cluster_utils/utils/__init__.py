@@ -62,6 +62,7 @@ def run_subprocess_command(
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        encoding="utf-8",
         bufsize=1,
         shell=shell,
     ) as process:
@@ -128,7 +129,7 @@ class PythonPackage:
 
         return [
             cls.from_requirement_str(line.strip())
-            for line in file.read_text().splitlines()
+            for line in file.read_text(encoding="utf-8").splitlines()
         ]
 
     @classmethod
@@ -214,14 +215,6 @@ class ClusterJsonEncoder(json.JSONEncoder):
             name="cluster_utils.RunnerStage",
             _encode_callable=lambda r: str(r),
             _decode_callable=RunnerStage,
-        ),
-        CustomJsonType(
-            var_type=frozendict,
-            name="frozendict",
-            _encode_callable=lambda d: {
-                k: cls._encode(v) for k, v in d.items()
-            },
-            _decode_callable=frozendict,
         ),
         CustomJsonType(
             var_type=tuple,
@@ -384,13 +377,14 @@ class JsonSerializable(ABC):
         if parents:
             output_json.parent.mkdir(exist_ok=True, parents=True)
 
-        with open(output_json, "w") as json_file:
-            json.dump(
+        output_json.write_text(
+            json.dumps(
                 asdict(self),
-                json_file,
                 cls=self.json_encoder(),
                 **kwargs
-            )
+            ),
+            encoding="utf-8",
+        )
 
         if not output_json.is_file():
             raise FileNotFoundError(
@@ -415,12 +409,10 @@ class JsonSerializable(ABC):
         if not input_json.is_file():
             raise FileNotFoundError(f"Could not find JSON at '{input_json}'.")
 
-        with open(input_json, "r") as json_file:
-            # noinspection argument-list
-            return cls(**json.load(
-                json_file,
-                object_hook=cls.json_encoder().decode,
-            ))
+        return cls(**json.loads(
+            input_json.read_text(encoding="utf-8"),
+            object_hook=cls.json_encoder().decode,
+        ))
 
 
 @dataclass(frozen=True)

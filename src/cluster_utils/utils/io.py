@@ -72,7 +72,7 @@ def does_file_contain_exactly(
     if not file.is_file():
         raise FileNotFoundError()
 
-    contents = file.read_text()
+    contents = file.read_text(encoding="utf-8")
     if strip:
         contents = contents.strip()
 

@@ -30,8 +30,8 @@ _GeneralConfigType = TypeVar("_GeneralConfigType", bound="GeneralConfig")
 class GeneralConfig:
     workflow_script_rel_path: Path
     default_account: str | None = None
-    additional_versions: frozendict[str, str] = field(
-        default_factory=frozendict
+    additional_versions: MappingProxyType[str, str] = field(
+        default_factory=lambda: MappingProxyType(dict())
     )
 
     def get_workflow_script_path(self, project_dir: Path) -> Path:
@@ -48,7 +48,7 @@ class GeneralConfig:
                 d.pop(WORKFLOW_SCRIPT_TOML_FIELD_NAME)
             ),
             default_account=account,
-            additional_versions=frozendict(
+            additional_versions=MappingProxyType(
                 d.pop(ADDITIONAL_VERSIONS_TOML_FIELD_NAME, {})
             ),
         )
@@ -120,4 +120,4 @@ class ClusterUtilsConfig:
                 f"Cluster config TOML not found at '{toml}'"
             )
 
-        return cls.from_dict(tomllib.loads(toml.read_text()))
+        return cls.from_dict(tomllib.loads(toml.read_text(encoding="utf-8")))

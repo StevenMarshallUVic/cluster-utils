@@ -137,6 +137,7 @@ class VenvCreator:
             self._pip_arguments + ["--version"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=True,
         )
         return process.stdout.strip()
@@ -149,7 +150,8 @@ class VenvCreator:
             self._pip_arguments + ["list"],
             capture_output=True,
             text=True,
-            check=True
+            encoding="utf-8",
+            check=True,
         )
         return PythonPackage.from_pip_list_cmd_output(process.stdout.strip())
 
@@ -187,8 +189,10 @@ class VenvCreator:
 
         process = subprocess.run(
             [self.active_python, "-m", "venv", self.paths.venv_dir],
-            check=True,
             capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
         )
         if process.returncode != 0:
             raise RuntimeError(
@@ -211,8 +215,10 @@ class VenvCreator:
 
         process = subprocess.run(
             args,
-            check=True,
             capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
         )
         if process.returncode != 0:
             raise RuntimeError(
@@ -236,8 +242,10 @@ class VenvCreator:
         args.extend(self.all_requirements_args)
         process = subprocess.run(
             args,
-            check=True,
             capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
         )
         if process.returncode != 0:
             raise RuntimeError(
@@ -295,8 +303,10 @@ class VenvCreator:
 
         process = subprocess.run(
             args,
-            check=True,
             capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
         )
         if process.returncode != 0:
             raise RuntimeError(

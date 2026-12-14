@@ -45,9 +45,9 @@ def test_is_file_contents_exactly(tmp_path):
     incorrect_target = "incorrect"
 
     file = tmp_path / "file.txt"
-    file.write_text(target)
+    file.write_text(target, encoding="utf-8")
     strip_file = tmp_path / "strip.txt"
-    strip_file.write_text(target_strip)
+    strip_file.write_text(target_strip, encoding="utf-8")
 
     assert io.does_file_contain_exactly(file, target)
     assert io.does_file_contain_exactly(strip_file, target_strip, False)

@@ -13,6 +13,7 @@ from datetime import datetime
 from enum import auto, StrEnum
 from math import ceil
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, ClassVar, cast, Self
 
 from packaging.version import Version
@@ -561,8 +562,8 @@ class AttemptMetadata(JsonSerializable):
 
     project_version: Version
     cluster_utils_version: Version = get_cluster_utils_version()
-    additional_versions: frozendict[str, str] = field(
-        default_factory=frozendict
+    additional_versions: MappingProxyType[str, str] = field(
+        default_factory=lambda: MappingProxyType(dict())
     )
     start_time: datetime = datetime.now()
 
@@ -571,7 +572,7 @@ class AttemptMetadata(JsonSerializable):
         if isinstance(self.additional_versions, dict):
             object.__setattr__(
                 self, "additional_versions",
-                frozendict(self.additional_versions)
+                MappingProxyType(dict(self.additional_versions))
             )
 
         # Truncate microseconds
@@ -594,8 +595,8 @@ class RunMetadata(JsonSerializable):
     cluster_utils_version_end: Version
     project_version_start: Version
     project_version_end: Version
-    additional_versions_start: frozendict[str, str]
-    additional_versions_end: frozendict[str, str]
+    additional_versions_start: MappingProxyType[str, str]
+    additional_versions_end: MappingProxyType[str, str]
     start_time: datetime
     end_time: datetime
 
@@ -667,7 +668,6 @@ class RunMetadata(JsonSerializable):
             }
         }
 
-
     @classmethod
     def from_attempt_metadatas(
             cls,
@@ -693,10 +693,10 @@ class RunMetadata(JsonSerializable):
             cluster_utils_version_end=max(cluster_versions),
             project_version_start=min(project_versions),
             project_version_end=max(project_versions),
-            additional_versions_start=frozendict(
+            additional_versions_start=MappingProxyType(
                 additional_versions_start
             ),
-            additional_versions_end=frozendict(
+            additional_versions_end=MappingProxyType(
                 additional_versions_end
             ),
             start_time=min([m.start_time for m in metadatas]),

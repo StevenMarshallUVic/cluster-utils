@@ -141,7 +141,8 @@ class ProjectPaths:
 
         for src_path, template_path in self.src_path_to_template_path.items():
             template_path.write_text(
-                src_path.read_text()
+                src_path.read_text(encoding="utf-8"),
+                encoding="utf-8",
             )
 
 

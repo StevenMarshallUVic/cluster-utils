@@ -396,6 +396,7 @@ class _LoginRunner(ArgParser):
             args,
             capture_output=True,
             text=True,
+            encoding="utf-8",
         )
 
         job_id = int(process.stdout.strip().split(";")[0]) \
@@ -668,8 +669,10 @@ class _LoginRunner(ArgParser):
         meta_json.parent.mkdir(exist_ok=True, parents=True)
 
         # Write run metadata JSON
-        with open(meta_json, "w") as file:
-            json.dump(metadata.to_human_readable_dict(), file, indent=2)
+        meta_json.write_text(
+            json.dumps(metadata.to_human_readable_dict(), indent=2),
+            encoding="utf-8",
+        )
 
         # Confirm JSON exists
         if not meta_json.is_file():
@@ -918,7 +921,7 @@ class _ClusterRunners:
                 _ComputeRunner.full_workflow = self._workflow_class
                 return _ComputeRunner.from_args(arguments).run()
             case _:
-                raise ValueError(f"Unsupported runner stage: {stage}.")
+                raise ValueError(f"Unsupported runner stage: {self._stage}.")
 
     @classmethod
     def from_args(

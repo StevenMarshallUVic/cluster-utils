@@ -21,7 +21,7 @@ From: alpine:latest
 def test_definition_file_from_str(tmp_path):
     # Confirm that created definition file matches expected contents
     with apptainer.definition_file_from_str(_TEST_DEFINITION) as def_file:
-        assert def_file.read_text() == _TEST_DEFINITION
+        assert def_file.read_text(encoding="utf-8") == _TEST_DEFINITION
 
 
 def test_create_image_from_definition(tmp_path):
@@ -40,7 +40,8 @@ def test_create_image_from_definition(tmp_path):
         ["apptainer", "inspect", "--deffile", image_path],
         capture_output=True,
         text=True,
-        check=True
+        encoding="utf-8",
+        check=True,
     ).stdout == _TEST_DEFINITION
 
     # Confirm that runscript was installed properly
@@ -48,7 +49,8 @@ def test_create_image_from_definition(tmp_path):
         ["apptainer", "run", image_path],
         capture_output=True,
         text=True,
-        check=True
+        encoding="utf-8",
+        check=True,
     ).stdout.strip() == _TEST_RUNSCRIPT_OUTPUT.strip()
 
 
@@ -82,6 +84,7 @@ def test_construct_apptainer_exec_args(tmp_path):
         ),
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=True,
     ).stdout.strip() == os.getcwd()
 
@@ -97,6 +100,7 @@ def test_construct_apptainer_exec_args(tmp_path):
         ),
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=True,
     ).stdout.strip() == str(current_dir)
 
@@ -115,6 +119,7 @@ def test_construct_apptainer_exec_args(tmp_path):
             ),
             capture_output=True,
             text=True,
+            encoding="utf-8",
             # check=True,
         ).stdout.strip() == env_var_value
 
@@ -128,6 +133,7 @@ def test_construct_apptainer_exec_args(tmp_path):
             ),
             capture_output=True,
             text=True,
+            encoding="utf-8",
         ).returncode == 1
 
         # Confirm that contain_all hides environment vars
@@ -140,6 +146,7 @@ def test_construct_apptainer_exec_args(tmp_path):
             ),
             capture_output=True,
             text=True,
+            encoding="utf-8",
         ).returncode == 1
     finally:
         os.unsetenv(env_var_name)
@@ -149,7 +156,7 @@ def test_construct_apptainer_exec_args(tmp_path):
     bind_dir.mkdir()
     bound_file = bind_dir / "test.txt"
     bound_file_content = "Hello from bound file!"
-    bound_file.write_text(bound_file_content)
+    bound_file.write_text(bound_file_content, encoding="utf-8")
     bound_file_mount_path = "/bound/test.txt"
 
     # Confirm that unbound path does not exist
@@ -162,6 +169,7 @@ def test_construct_apptainer_exec_args(tmp_path):
         ),
         capture_output=True,
         text=True,
+        encoding="utf-8",
     ).returncode == 1
 
     # Confirm that bound path exists
@@ -175,6 +183,7 @@ def test_construct_apptainer_exec_args(tmp_path):
         ),
         capture_output=True,
         text=True,
+        encoding="utf-8",
     ).returncode == 0
 
     # Create tmp dir for use as working directory
@@ -183,7 +192,7 @@ def test_construct_apptainer_exec_args(tmp_path):
     working_tmp_dir.mkdir(parents=True)
     working_tmp_file = working_tmp_dir / "test_tmp_file.txt"
     working_tmp_file_contents = "Hello from tmp!"
-    working_tmp_file.write_text(working_tmp_file_contents)
+    working_tmp_file.write_text(working_tmp_file_contents, encoding="utf-8")
     container_tmp_file = "/" + str(working_tmp_file.relative_to(working_dir))
 
     # Confirm that custom tmp dir is not used when contain_all is False
@@ -196,6 +205,7 @@ def test_construct_apptainer_exec_args(tmp_path):
         ),
         capture_output=True,
         text=True,
+        encoding="utf-8",
     ).returncode == 1
 
     # Confirm that home dir is user's home dir when not contain_all
@@ -208,6 +218,7 @@ def test_construct_apptainer_exec_args(tmp_path):
         ),
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=True,
     ).returncode == 0
 
