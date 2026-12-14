@@ -352,6 +352,31 @@ class JsonSerializable(ABC):
         """
         return ClusterJsonEncoder
 
+    @classmethod
+    def _custom_dict_factory(
+            cls,
+            data: list[tuple[str, Any]]
+    ) -> dict[str, Any]:
+        """Factory for encoding MappingProxyTypes before converting
+        dataclasses to dictionaries.
+
+        Parameters
+        ----------
+        data
+            Data to convert.
+
+        Returns
+        -------
+        dict[str, Any]
+            Data converted to a dictionary with MappingProxyTypes encoded.
+        """
+
+        return {
+            k: cls.json_encoder()().encode(v)
+            if isinstance(v, MappingProxyType) else v
+            for k, v in data
+        }
+
     def to_json(
             self,
             output_json: Path,
@@ -394,7 +419,7 @@ class JsonSerializable(ABC):
 
         output_json.write_text(
             json.dumps(
-                asdict(self),
+                asdict(self, dict_factory=self._custom_dict_factory),
                 cls=self.json_encoder(),
                 **kwargs
             ),
