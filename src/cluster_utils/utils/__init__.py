@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copyreg
 import datetime
 import json
 import logging
@@ -18,6 +19,29 @@ from types import MappingProxyType
 from typing import Any, Self
 
 from packaging.version import Version
+
+LMOD_ENV_VAR = "LMOD_CMD"
+ON_CLUSTER = LMOD_ENV_VAR in os.environ
+
+
+def pickle_mapping_proxy(mp) -> tuple[type, Any]:
+    """Helper method for pickling MappingProxyType.
+
+    Parameters
+    ----------
+    mp
+        MappingProxyType to convert.
+
+    Returns
+    -------
+    tuple[type, Any]
+        Tuple in format for use with ``copyreg.pickle``.
+    """
+
+    return MappingProxyType, (ClusterJsonEncoder().encode(mp),)
+
+
+copyreg.pickle(MappingProxyType, pickle_mapping_proxy)
 
 
 class RunnerStage(StrEnum):
@@ -352,32 +376,6 @@ class JsonSerializable(ABC):
         """
         return ClusterJsonEncoder
 
-    @classmethod
-    def _custom_dict_factory(
-            cls,
-            data: list[tuple[str, Any]]
-    ) -> dict[str, Any]:
-        """Factory for encoding MappingProxyTypes before converting
-        dataclasses to dictionaries.
-
-        Parameters
-        ----------
-        data
-            Data to convert.
-
-        Returns
-        -------
-        dict[str, Any]
-            Data converted to a dictionary with MappingProxyTypes encoded.
-        """
-
-        print(data)
-        return {
-            k: cls.json_encoder()().encode(v)
-            if isinstance(v, MappingProxyType) else v
-            for k, v in data
-        }
-
     def to_json(
             self,
             output_json: Path,
@@ -420,7 +418,7 @@ class JsonSerializable(ABC):
 
         output_json.write_text(
             json.dumps(
-                asdict(self, dict_factory=self._custom_dict_factory),
+                asdict(self),
                 cls=self.json_encoder(),
                 **kwargs
             ),
@@ -533,10 +531,6 @@ class ArgParseable(ABC):
 
         # noinspection argument-list
         return cls(**init_values)
-
-
-LMOD_ENV_VAR = "LMOD_CMD"
-ON_CLUSTER = LMOD_ENV_VAR in os.environ
 
 
 def staticclass(cls):
