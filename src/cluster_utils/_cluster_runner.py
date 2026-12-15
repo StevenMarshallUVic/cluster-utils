@@ -145,25 +145,22 @@ class _LoginRunner(ArgParser):
                 ])
             )
             return False
-        else:
-            logger.info("Performing post-processing...")
-            logger.debug("Performing workflow pre-post-processing...")
-            if not workflow.pre_post_process(self.paths):
-                return False
-            logger.debug("Performing built-in post-processing...")
-            if not self.post_process():
-                return False
-            logger.debug("Performing workflow post-post-processing...")
-            if not workflow.post_post_process(self.paths):
-                return False
-            logger.info(
-                "Run completed successfully! "
-                "Results can be found at '%s'.",
-                self.paths.run_paths.results_dir,
-            )
-            return True
 
-        logger.info("Attempt completed successfully!")
+        logger.info("Performing post-processing...")
+        logger.debug("Performing workflow pre-post-processing...")
+        if not workflow.pre_post_process(self.paths):
+            return False
+        logger.debug("Performing built-in post-processing...")
+        if not self.post_process():
+            return False
+        logger.debug("Performing workflow post-post-processing...")
+        if not workflow.post_post_process(self.paths):
+            return False
+        logger.info(
+            "Run completed successfully! "
+            "Results can be found at '%s'.",
+            self.paths.run_paths.results_dir,
+        )
         return True
 
     def _build_package_wheel(self) -> bool:
@@ -471,37 +468,43 @@ class _LoginRunner(ArgParser):
                 "providing commands to execute would not actually do anything."
             )
 
-        compute_dir = SLURM_TMP_DIR_ENV_VAR
-        venv_name = CliComputePaths.VENV_NAME
-        wheelhouse = self.paths.run_paths.cluster_utils_wheelhouse.resolve()
+        compute_dir = f"${{{SLURM_TMP_DIR_ENV_VAR}}}"
 
         # Start run in root directory of compute node
-        args: list[str] = ["cd", f"${compute_dir}"]
+        args: list[str] = ["cd", compute_dir]
 
         # Install modules if any were provided
         if any(modules):
             args.extend(["&&", "module", "load", *modules])
 
         # Create and source virtual environment
+        venv_name = CliComputePaths.VENV_NAME
         args.extend([
-            "&&", "virtualenv", "--app-data", f"${compute_dir}/.cache",
-                "--no-download", f"${compute_dir}/{venv_name}",
-            "&&", "source", f"${compute_dir}/{venv_name}/bin/activate",
+            "&&", "virtualenv", "--app-data", f"{compute_dir}/.cache",
+                "--no-download", f"{compute_dir}/{venv_name}",
+            "&&", "source", f"{compute_dir}/{venv_name}/bin/activate",
         ])
 
         # Update pip and install cluster utils wheelhouse
+        wheelhouse = self.paths.run_paths.cluster_utils_wheelhouse.resolve()
         args.extend([
             "&&", "pip", "install", "--no-index", "--upgrade", "pip",
             "&&", "pip", "install", "--no-index",
-            f"--find-links={wheelhouse}", CLUSTER_UTILS_PACKAGE_URL,
+                f"--find-links={wheelhouse}", CLUSTER_UTILS_PACKAGE_URL,
         ])
 
         # Install python requirements if any were provided
         if any(python_requirements):
             args.extend([
                 "&&", "pip", "install", "--no-index",
-                *[r.requirement_str for r in python_requirements]
+                    *[req.requirement_str for req in python_requirements]
             ])
+
+        # Add project directory to python path
+        project_dir = self.paths.project_paths.project_dir
+        args.extend([
+            "&&", "export", f'PYTHONPATH="{project_dir.resolve()}:$PYTHONPATH"'
+        ])
 
         # Execute user's commands after environment is initialized
         args.extend(["&&", *[str(c) for c in commands]])
