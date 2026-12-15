@@ -2,6 +2,7 @@
 # TODO: Add documentation to all methods, classes, etc.
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from pathlib import Path
 
 from cluster_utils.data import ComputePaths, LoginPaths, RunPaths, SlurmJob
