@@ -166,11 +166,9 @@ def perform_run(arguments: Iterable[str] | None = None) -> None:
             config.login_environment.modules
         )
 
-    logger.info("Passing execution to virtual environment in background...")
-    sys.stdout.flush()
-
     module_path = config.general_config.get_workflow_script_module_path()
-    python_args: list[str] = [
+    args: list[str | Path] = [
+        "bash", "-c",
         "source", str(paths.venv_paths.venv_activate_script),
         "&&", "python", "-u", "-m", str(module_path),
             "--log-level", str(logger.getEffectiveLevel()),
@@ -178,16 +176,22 @@ def perform_run(arguments: Iterable[str] | None = None) -> None:
             " ".join(list(arguments or sys.argv[1:]))
     ]
 
-    # Call in foreground instead of background if help should be displayed
     # TODO: Find way to remove case where errors are written to stdout after
     #  execution is passed to background thread
-    subprocess.Popen(
-        ["bash", "-c", " ".join(python_args)],
-        stdin=subprocess.DEVNULL,
-        encoding="utf-8",
-        env=os.environ.copy(),
-        start_new_session=(not _should_display_help(arguments))
-    )
+
+    # Call in foreground instead of background if help should be displayed
+    if _should_display_help(arguments):
+        subprocess.run(args, check=True)
+    else:
+        logger.info("Passing execution to virtual environment in background...")
+        sys.stdout.flush()
+        subprocess.Popen(
+            args,
+            stdin=subprocess.DEVNULL,
+            encoding="utf-8",
+            env=os.environ.copy(),
+            start_new_session=True,
+        )
     sys.exit(0)
 
 
