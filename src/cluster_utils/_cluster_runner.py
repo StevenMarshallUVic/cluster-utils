@@ -376,15 +376,20 @@ class _LoginRunner(ArgParser):
             else (),
         )
 
+        workflow_script = config.general_config.get_workflow_script_path(
+            self.paths.project_paths.project_dir
+        )
         wrap_args = self._build_slurm_job_python_wrap_args(
             commands=[
-                "cluster-compute",
+                "python", "-u", "-m", workflow_script,
                 "--project-dir",
                     self.paths.project_paths.project_dir.resolve(),
                 "--attempt-index",
                     str(self.paths.attempt_paths.attempt_index),
                 "--run-paths-json",
                     self.paths.run_paths.run_paths_json.resolve(),
+                "--runner-stage", RunnerStage.COMPUTE.name,
+                "--log-level", str(logger.getEffectiveLevel()),
                 *(compute_job_args if compute_job_args is not None else [])
             ],
             modules=config.compute_environment.modules,
@@ -1039,74 +1044,16 @@ def _find_user_workflow_class(workflow_script: Path) -> type[FullWorkflow]:
     return subclasses[0]
 
 
-def _find_user_workflow_class_from_args(
-        arguments: Iterable[str] | None = None,
-) -> type[FullWorkflow]:
-    """Get the user-defined FullWorkflow class definition using config TOML.
-
-    Parameters
-    ----------
-    arguments
-        Arguments to parse.
-
-    Returns
-    -------
-    type[FullWorkflow]
-        User-defined FullWorkflow class definition.
-    """
-
-    args, _ = _build_argument_parser().parse_known_args(arguments)
-    paths = CliProjectPaths(args.project_dir.resolve())
-    if not paths.pyproject_toml.is_file():
-        raise FileNotFoundError(
-            f"Could not find config TOML at '{paths.pyproject_toml}'. "
-            "Have you run `cluster-init` on this project?"
-        )
-    config = ClusterUtilsConfig.from_toml(paths.pyproject_toml)
-
-    return _find_user_workflow_class(
-        config.general_config.get_workflow_script_path(paths.project_dir)
-    )
-
-
-def get_argument_sources_for_stage(
-        stage: RunnerStage = RunnerStage.LOGIN,
-        arguments: Iterable[str] | None = None,
-) -> list[type[ArgParseable]]:
-    """Get classes of command line argument sources for the given stage.
-
-    Parameters
-    ----------
-    stage
-        Stage to get argument sources for.
-    arguments
-        Arguments to parse when finding workflow class.
-
-    Returns
-    -------
-    list[type[ArgParseable]]
-        Argument sources for the given stage.
-    """
-
-    workflow_class = _find_user_workflow_class_from_args(arguments)
-    match stage:
-        case RunnerStage.LOGIN:
-            _LoginRunner.full_workflow = workflow_class
-            return _LoginRunner.static_argument_sources()
-        case RunnerStage.COMPUTE:
-            _ComputeRunner.full_workflow = workflow_class
-            return _ComputeRunner.static_argument_sources()
-        case _:
-            raise ValueError(f"Unsupported runner stage: {stage}.")
-
-
-# TODO: Maybe remove main function and split into separate modules
-#  since we can call any class/function we want from cli?
-def main(arguments: Iterable[str] | None = None) -> None:
+def run_workflow(
+        workflow: type[FullWorkflow],
+        arguments: Iterable[str] | None = None
+) -> None:
     """Perform a stage of a run on a cluster.
 
     Parameters
     ----------
+    workflow
+        Workflow to run.
     arguments
         (Optional) When provided, uses given args instead of command line args.
     """
@@ -1114,16 +1061,13 @@ def main(arguments: Iterable[str] | None = None) -> None:
     args, _ = _build_argument_parser().parse_known_args(arguments)
     get_logging_manager().set_root_log_level(args.log_level)
 
-    if not _ClusterRunners.from_args(
+    runners = _ClusterRunners.from_args(
         arguments=arguments,
-        _workflow_class=_find_user_workflow_class_from_args(arguments),
-    ).run_stage(arguments):
+        _workflow_class=workflow,
+    )
+    if not runners.run_stage(arguments):
         logger.warning(
             "Something went wrong during running of stage. "
             "See logs for details."
         )
         sys.exit(1)
-
-
-if __name__ == "__main__":
-    main()

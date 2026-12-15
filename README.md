@@ -16,6 +16,10 @@ Utilities for working with Digital Research Alliance of Canada clusters.
 6. Run command `cluster-run <args>` to submit a run.
    - Use `-h`/`--help` flag to see explanation of arguments.
 
+## Notes
+- Minimum compatible Lmod module is `StdEnv/2023`.
+  - This means that all Python code should be written to be compatible with `Python 3.13.2`.
+
 ## Troubleshooting
 - My run keeps stalling at `Zipping results...` or `Creating '<name>' results zip...`
   - Due to Slurm resource limits, the data you are trying to zip may require more time or memory than is allowed to be used on a login node.

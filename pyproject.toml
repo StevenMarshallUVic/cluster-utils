@@ -42,7 +42,6 @@ line-length = 80
 cluster-update = "cluster_utils._cli:update"
 cluster-init = "cluster_utils._cli:initialize_project"
 cluster-run = "cluster_utils._cli:perform_run"
-cluster-compute = "cluster_utils._cli:perform_compute"
 
 [project.urls]
 Homepage = "https://github.com/StevenMarshallUVic/cluster-utils"

@@ -1,11 +1,6 @@
-"""Handle running functions from command line.
+"""Handle running functions from command line."""
 
-NOTE: Must be backward compatible with python 3.9.25 for use on clusters.
-"""
-
-# Needed for backward compatibility of type hints using pipe operator
 from __future__ import annotations
-
 import argparse
 import logging
 import os
@@ -156,35 +151,8 @@ def perform_run(arguments: Iterable[str] | None = None) -> None:
         (Optional) When provided, uses given args instead of command line args.
     """
 
-    logger.debug("Parsing run command line arguments...")
-    parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument(
-        "-h", "--help",
-        help="show this help message and exit",
-        action="store_true",
-    )
-    args, _ = parser.parse_known_args(arguments)
-    logger.debug("Run command line arguments parsed!")
-
-    paths = ProjectPaths(get_project_dir())
-    if args.help:
-        logger.debug("Building help display...")
-        from cluster_utils._cluster_runner import get_argument_sources_for_stage
-        help_parser = argparse.ArgumentParser(
-            prog="Cluster Run Launcher",
-            description="Handles launching a run on a cluster.",
-            add_help=True,
-        )
-        arg_sources = get_argument_sources_for_stage(
-            arguments=["--project-dir", str(paths.project_dir)]
-        )
-        for arg_source in arg_sources:
-            arg_source.add_arguments(help_parser)
-
-        help_parser.parse_args(arguments)
-        return
-
     logger.info("Performing run...")
+    paths = ProjectPaths(get_project_dir())
     if not is_project_paths_initialized(paths):
         raise RuntimeError(
             "Trying to perform run on project that has not been initialized. "
@@ -201,42 +169,42 @@ def perform_run(arguments: Iterable[str] | None = None) -> None:
     logger.info("Passing execution to virtual environment in background...")
     sys.stdout.flush()
 
+    script = config.general_config.get_workflow_script_path(paths.project_dir)
+    python_args: list[str] = [
+        "source", str(paths.venv_paths.venv_activate_script),
+        "&&", "python", "-u", "-m", str(script),
+            "--log-level", str(logger.getEffectiveLevel()),
+            "--project-dir", str(paths.project_dir),
+            " ".join(list(arguments or sys.argv[1:]))
+    ]
+
+    # Call in foreground instead of background if help should be displayed
     # TODO: Find way to remove case where errors are written to stdout after
     #  execution is passed to background thread
-    #  - Maybe just call specific method now since we don't need to call as
-    #     a module?
-    #  - Might not even need to do all the VENV stuff after testing is done so
-    #     passing to new session might become obsolete?
     subprocess.Popen(
-        [
-            "bash", "-c",
-            (
-                f"source {paths.venv_paths.venv_activate_script} "
-                f"&& python -u -m cluster_utils._cluster_runner "
-                f"--log-level {logger.getEffectiveLevel()} "
-                f"--project-dir {paths.project_dir} "
-                f"{' '.join(sys.argv[1:])}"
-            ),
-        ],
-        env=os.environ.copy(),
+        ["bash", "-c", " ".join(python_args)],
         stdin=subprocess.DEVNULL,
-        start_new_session=True,
         encoding="utf-8",
+        env=os.environ.copy(),
+        start_new_session=(not _should_display_help(arguments))
     )
     sys.exit(0)
 
 
-def perform_compute(arguments: Iterable[str] | None = None) -> None:
-    """Command for performing compute logic on a compute node.
+def _should_display_help(arguments: Iterable[str] | None = None) -> bool:
+    """Checks whether help should be displayed rather than performing stage.
 
     Parameters
     ----------
     arguments
-        (Optional) When provided, uses given args instead of command line args.
+        Arguments to parse. If not provided, uses default argparse argv parsing.
+
+    Returns
+    -------
+    bool
+        Whether help display should be shown.
     """
 
-    logger.debug("Parsing compute command line arguments...")
-    from cluster_utils._cluster_runner import RunnerStage, main
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument(
         "-h", "--help",
@@ -244,39 +212,7 @@ def perform_compute(arguments: Iterable[str] | None = None) -> None:
         action="store_true",
     )
     args, _ = parser.parse_known_args(arguments)
-    logger.debug("Compute command line arguments parsed!")
-
-    if args.help:
-        logger.debug("Building help display...")
-        from cluster_utils._cluster_runner import get_argument_sources_for_stage
-        help_parser = argparse.ArgumentParser(
-            prog="Cluster Compute Launcher",
-            description="Handles performing a job on a compute node.",
-            add_help=True,
-        )
-
-        # Simplifies case when user calls help from login node
-        if "--project-dir" not in sys.argv[1:]:
-            sys.argv += ["--project-dir", str(get_project_dir())]
-
-        arg_sources = get_argument_sources_for_stage(
-            stage=RunnerStage.COMPUTE,
-            arguments=sys.argv[1:]
-        )
-        for arg_source in arg_sources:
-            arg_source.add_arguments(help_parser)
-
-        help_parser.parse_args(arguments)
-        return
-
-    logger.info("Performing compute stage...")
-    main(
-        arguments=[
-            "--runner-stage", RunnerStage.COMPUTE.name,
-            "--log-level", str(logger.getEffectiveLevel()),
-        ] + sys.argv[1:],
-    )
-    logger.info("Compute stage complete!")
+    return args.help
 
 
 def is_project_paths_initialized(paths: ProjectPaths) -> bool:

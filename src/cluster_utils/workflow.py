@@ -1,8 +1,10 @@
 """Classes for running jobs on a cluster."""
+# TODO: Add documentation to all methods, classes, etc.
 
 from abc import ABC, abstractmethod
 from pathlib import Path
 
+import _cluster_runner
 from cluster_utils.data import ComputePaths, LoginPaths, RunPaths, SlurmJob
 from cluster_utils.utils import ArgParseable, staticclass
 
@@ -162,6 +164,14 @@ class ComputeWorkflow(ABC):
 
 @staticclass
 class FullWorkflow(ABC):
+    """Abstract class for storing data for a full workflow on a cluster.
+
+    Notes
+    -----
+    The ``perform_workflow`` method of this class is the main entrypoint for
+    entering the cluster utils workflow.
+    """
+
     @classmethod
     @abstractmethod
     def project_name(cls) -> str:
@@ -176,3 +186,9 @@ class FullWorkflow(ABC):
     @abstractmethod
     def compute_workflow(cls) -> type[ComputeWorkflow]:
         pass
+
+    @classmethod
+    def perform_workflow(cls, arguments: Iterable[str] | None = None):
+        """Main entrypoint into cluster utils workflow."""
+
+        _cluster_runner.run_workflow(cls, arguments)

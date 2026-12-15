@@ -14,13 +14,19 @@ class CustomFullWorkflow(FullWorkflow):
     @classmethod
     def login_workflow(cls) -> type[LoginWorkflow]:
         raise NotImplementedError(
-            "Must create class inheriting from `LoginWorkflow` "
-            "and assign type."
+            "Must create and assign class inheriting from `LoginWorkflow`."
         )
 
     @classmethod
     def compute_workflow(cls) -> type[ComputeWorkflow]:
         raise NotImplementedError(
-            "Must create class inheriting from `ComputeWorkflow` "
-            "and assign type."
+            "Must create and assign class inheriting from `ComputeWorkflow`."
         )
+
+
+def main():
+    CustomFullWorkflow.perform_workflow()
+
+
+if __name__ == "__main__":
+    main()
