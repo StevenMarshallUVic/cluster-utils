@@ -4,7 +4,6 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
 
-from cluster_utils import _cluster_runner
 from cluster_utils.data import ComputePaths, LoginPaths, RunPaths, SlurmJob
 from cluster_utils.utils import ArgParseable, staticclass
 
@@ -191,4 +190,5 @@ class FullWorkflow(ABC):
     def perform_workflow(cls, arguments: Iterable[str] | None = None):
         """Main entrypoint into cluster utils workflow."""
 
+        from cluster_utils import _cluster_runner
         _cluster_runner.run_workflow(cls, arguments)
