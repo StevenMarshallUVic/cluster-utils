@@ -942,6 +942,9 @@ class _ClusterRunners:
         match self._stage:
             case RunnerStage.LOGIN:
                 logger.info("Running login stage...")
+                for handler in logger.handlers:
+                    handler.flush()
+
                 _LoginRunner.full_workflow = self._workflow_class
                 return _LoginRunner.from_args(arguments).run()
             case RunnerStage.COMPUTE:
