@@ -144,6 +144,7 @@ class _LoginRunner(ArgParser):
                     if len(missing_outputs) > 0
                 ])
             )
+            return False
         else:
             logger.info("Performing post-processing...")
             logger.debug("Performing workflow pre-post-processing...")
