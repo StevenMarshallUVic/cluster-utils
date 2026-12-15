@@ -46,7 +46,7 @@ from cluster_utils.utils import (
     ArgParseable,
     EnumAction,
     PythonPackage,
-    RunnerStage,
+    RunnerStage, is_help_in_args,
 )
 from cluster_utils.utils.logging import DEFAULT_LOG_LEVEL, get_logging_manager
 from cluster_utils.utils.venv import VenvCreator, VenvPaths
@@ -1057,8 +1057,9 @@ def run_workflow(
         (Optional) When provided, uses given args instead of command line args.
     """
 
-    args, _ = _build_argument_parser().parse_known_args(arguments)
-    get_logging_manager().set_root_log_level(args.log_level)
+    if not is_help_in_args(arguments):
+        args, _ = _build_argument_parser().parse_known_args(arguments)
+        get_logging_manager().set_root_log_level(args.log_level)
 
     runners = _ClusterRunners.from_args(
         arguments=arguments,

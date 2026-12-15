@@ -16,7 +16,7 @@ from dataclasses import MISSING, asdict, dataclass, fields
 from enum import Enum, StrEnum, auto
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Self
+from typing import Any, Self, Iterable
 
 from packaging.version import Version
 
@@ -563,3 +563,28 @@ def confirm_program_installed(program: str) -> None:
         raise OSError(
             f"Command '{program}' not found. Are you sure it's installed?"
         )
+
+
+def is_help_in_args(arguments: Iterable[str] | None = None) -> bool:
+    """Whether help flag(s) are found in arguments.
+
+    Parameters
+    ----------
+    arguments
+        Arguments to parse.
+        If not provided, uses default argparse argv parsing.
+
+    Returns
+    -------
+    bool
+        Whether a help flag is found in the arguments.
+    """
+
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument(
+        "-h", "--help",
+        help="show this help message and exit",
+        action="store_true",
+    )
+    args, _ = parser.parse_known_args(arguments)
+    return args.help

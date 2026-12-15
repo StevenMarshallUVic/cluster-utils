@@ -14,7 +14,8 @@ from cluster_utils import get_cluster_utils_version, get_project_dir
 from cluster_utils._config import ClusterUtilsConfig
 from cluster_utils._paths import ProjectPaths
 from cluster_utils.data import add_argument_to_parser
-from cluster_utils.utils import ON_CLUSTER, PythonPackage, io, project_init
+from cluster_utils.utils import ON_CLUSTER, PythonPackage, io, project_init, \
+    is_help_in_args
 from cluster_utils.utils.logging import get_logging_manager
 from cluster_utils.utils.venv import VenvCreator
 
@@ -180,7 +181,7 @@ def perform_run(arguments: Iterable[str] | None = None) -> None:
     #  execution is passed to background thread
 
     # Call in foreground instead of background if help should be displayed
-    if _should_display_help(arguments):
+    if is_help_in_args(arguments):
         subprocess.run(args, check=True)
     else:
         logger.info("Passing execution to virtual environment in background...")
@@ -193,30 +194,6 @@ def perform_run(arguments: Iterable[str] | None = None) -> None:
             start_new_session=True,
         )
     sys.exit(0)
-
-
-def _should_display_help(arguments: Iterable[str] | None = None) -> bool:
-    """Checks whether help should be displayed rather than performing stage.
-
-    Parameters
-    ----------
-    arguments
-        Arguments to parse. If not provided, uses default argparse argv parsing.
-
-    Returns
-    -------
-    bool
-        Whether help display should be shown.
-    """
-
-    parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument(
-        "-h", "--help",
-        help="show this help message and exit",
-        action="store_true",
-    )
-    args, _ = parser.parse_known_args(arguments)
-    return args.help
 
 
 def is_project_paths_initialized(paths: ProjectPaths) -> bool:
