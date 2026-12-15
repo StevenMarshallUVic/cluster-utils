@@ -167,14 +167,14 @@ def perform_run(arguments: Iterable[str] | None = None) -> None:
         )
 
     module_path = config.general_config.get_workflow_script_module_path()
-    args: list[str | Path] = [
-        "bash", "-c",
+    python_args: list[str] = [
         "source", str(paths.venv_paths.venv_activate_script),
         "&&", "python", "-u", "-m", str(module_path),
             "--log-level", str(logger.getEffectiveLevel()),
             "--project-dir", str(paths.project_dir),
             " ".join(list(arguments or sys.argv[1:]))
     ]
+    args: list[str] = ["bash", "-c", " ".join(python_args)]
 
     # TODO: Find way to remove case where errors are written to stdout after
     #  execution is passed to background thread
