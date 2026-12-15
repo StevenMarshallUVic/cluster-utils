@@ -376,12 +376,10 @@ class _LoginRunner(ArgParser):
             else (),
         )
 
-        workflow_script = config.general_config.get_workflow_script_path(
-            self.paths.project_paths.project_dir
-        )
+        module_path = config.general_config.get_workflow_script_module_path()
         wrap_args = self._build_slurm_job_python_wrap_args(
             commands=[
-                "python", "-u", "-m", workflow_script,
+                "python", "-u", "-m", module_path,
                 "--project-dir",
                     self.paths.project_paths.project_dir.resolve(),
                 "--attempt-index",

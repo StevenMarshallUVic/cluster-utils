@@ -40,6 +40,9 @@ class GeneralConfig:
     def get_workflow_script_path(self, project_dir: Path) -> Path:
         return (project_dir / self.workflow_script_rel_path).resolve()
 
+    def get_workflow_script_module_path(self) -> str:
+        return ".".join(self.workflow_script_rel_path.with_suffix("").parts)
+
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> _GeneralConfigType:
         account = d.pop(DEFAULT_ACCOUNT_TOML_FIELD_NAME, None)

@@ -169,10 +169,10 @@ def perform_run(arguments: Iterable[str] | None = None) -> None:
     logger.info("Passing execution to virtual environment in background...")
     sys.stdout.flush()
 
-    script = config.general_config.get_workflow_script_path(paths.project_dir)
+    module_path = config.general_config.get_workflow_script_module_path()
     python_args: list[str] = [
         "source", str(paths.venv_paths.venv_activate_script),
-        "&&", "python", "-u", "-m", str(script),
+        "&&", "python", "-u", "-m", str(module_path),
             "--log-level", str(logger.getEffectiveLevel()),
             "--project-dir", str(paths.project_dir),
             " ".join(list(arguments or sys.argv[1:]))
