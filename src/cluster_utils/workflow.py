@@ -4,7 +4,7 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
 
-import _cluster_runner
+from cluster_utils import _cluster_runner
 from cluster_utils.data import ComputePaths, LoginPaths, RunPaths, SlurmJob
 from cluster_utils.utils import ArgParseable, staticclass
 
