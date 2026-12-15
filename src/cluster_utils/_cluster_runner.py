@@ -98,6 +98,7 @@ class _LoginRunner(ArgParser):
         Whether login tasks were run successfully.
         """
 
+        logger.info("Running login stage...")
         workflow = self.full_workflow.login_workflow()
 
         logger.info("Initializing attempt...")
@@ -798,6 +799,7 @@ class _ComputeRunner(ArgParser):
     def run(self) -> bool:
         """Perform a compute run."""
 
+        logger.info("Running compute stage...")
         compute_workflow = self.full_workflow.compute_workflow()
         job = self._get_current_job()
 
@@ -941,17 +943,12 @@ class _ClusterRunners:
         # TODO: Find better solution for static class variable hacks
         match self._stage:
             case RunnerStage.LOGIN:
-                logger.info("Running login stage...")
-                for handler in logger.handlers:
-                    handler.flush()
-
                 _LoginRunner.full_workflow = self._workflow_class
                 return _LoginRunner.from_args(arguments).run()
             case RunnerStage.COMPUTE:
                 get_logging_manager().redirect_all_logging_to_handler(
                     StreamHandler(stream=sys.stdout)
                 )
-                logger.info("Running compute stage...")
                 _ComputeRunner.full_workflow = self._workflow_class
                 return _ComputeRunner.from_args(arguments).run()
             case _:
