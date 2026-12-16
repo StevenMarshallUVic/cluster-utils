@@ -15,6 +15,8 @@ SLURM_JOB_NAME_ENV_VAR = "SLURM_JOB_NAME"
 SLURM_MEMORY_ENV_VAR = "SLURM_MEM_PER_NODE"
 SLURM_TMP_DIR_ENV_VAR = "SLURM_TMPDIR"
 
+SLURM_MAX_JOBS = 1000
+
 CLUSTER_TO_GPUS: MappingProxyType[Cluster, tuple[str, ...]] = MappingProxyType({
     Cluster.FIR: ("h100",),
     Cluster.NARVAL: ("a100",),

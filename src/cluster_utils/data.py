@@ -24,7 +24,7 @@ from cluster_utils import (
 )
 from cluster_utils.utils.slurm import get_slurm_default_account, \
     get_slurm_array_job_index, get_slurm_compute_node_dir, get_home_dir, \
-    get_scratch_dir
+    get_scratch_dir, SLURM_MAX_JOBS
 from cluster_utils._config import ClusterUtilsConfig
 from cluster_utils.utils import ArgParseable, JsonSerializable, staticclass
 from cluster_utils.utils.io import sanitize_name
@@ -446,6 +446,17 @@ class SlurmParams(ArgParseable, JsonSerializable):
                     f"{remaining_input_files} inputs remaining "
                     f"but failed to find max array index."
                 )
+
+            # Use 95% of max to allow other jobs to also run
+            if max_array_index > (SLURM_MAX_JOBS * 0.95):
+                raise RuntimeError(
+                    f"Slurm restricts number of queued/running jobs to "
+                    f"{SLURM_MAX_JOBS}, but {self.job.job_name()} is trying to"
+                    f"queue {max_array_index} array jobs."
+                    f"\nTry increasing batch size or splitting into multiple"
+                    f"smaller runs."
+                )
+
             logger.info(
                 "Creating array job command for %s inputs "
                 "grouped into %s array jobs...",
