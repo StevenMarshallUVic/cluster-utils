@@ -19,12 +19,12 @@ from typing import Any, ClassVar, Self, cast
 from packaging.version import Version
 
 from cluster_utils import (
-    SBATCH_ACCOUNT_ENV_VAR,
-    SLURM_ARRAY_JOB_INDEX_ENV_VAR,
-    SLURM_TMP_DIR_ENV_VAR,
     get_cluster_utils_version,
     get_project_dir,
 )
+from cluster_utils.utils.slurm import get_slurm_default_account, \
+    get_slurm_array_job_index, get_slurm_compute_node_dir, get_home_dir, \
+    get_scratch_dir
 from cluster_utils._config import ClusterUtilsConfig
 from cluster_utils.utils import ArgParseable, JsonSerializable, staticclass
 from cluster_utils.utils.io import sanitize_name
@@ -730,9 +730,6 @@ class ProjectPaths(ArgParseable, JsonSerializable):
     scratch_dir: Path
     home_dir: Path
 
-    HOME_ENV_VAR = "HOME"
-    SCRATCH_ENV_VAR = "SCRATCH"
-
     def __post_init__(self):
         # Resolve paths
         object.__setattr__(self, "project_dir", self.project_dir.resolve())
@@ -806,7 +803,7 @@ class ProjectPaths(ArgParseable, JsonSerializable):
             help="(Optional) Path to scratch directory on cluster. "
                  "When not supplied, retrieved from environment.",
             type=Path,
-            default=os.getenv(cls.SCRATCH_ENV_VAR),
+            default=get_scratch_dir(),
         )
         add_argument_to_parser(
             parser,
@@ -817,7 +814,7 @@ class ProjectPaths(ArgParseable, JsonSerializable):
             help="(Optional) Path to home directory on cluster. "
                  "When not supplied, retrieved from environment.",
             type=Path,
-            default=os.getenv(cls.HOME_ENV_VAR),
+            default=get_home_dir(),
         )
 
     @classmethod
@@ -829,14 +826,14 @@ class ProjectPaths(ArgParseable, JsonSerializable):
         if not args.scratch_dir:
             raise argparse.ArgumentError(
                 None,
-                f"Could not find '{cls.SCRATCH_ENV_VAR}' in "
+                f"Could not find scratch directory in "
                 f"environment. '--scratch-dir' flag must be provided."
             )
 
         if not args.home_dir:
             raise argparse.ArgumentError(
                 None,
-                f"Could not find '{cls.HOME_ENV_VAR}' in environment. "
+                f"Could not find home directory in environment. "
                 "'--home-dir' flag must be provided."
             )
 
@@ -851,7 +848,7 @@ class ProjectPaths(ArgParseable, JsonSerializable):
 
         # Try getting account from environment variable
         if not account:
-            account = os.getenv(SBATCH_ACCOUNT_ENV_VAR)
+            account = get_slurm_default_account()
 
         if not account:
             raise RuntimeError(
@@ -1769,10 +1766,9 @@ class ArrayJobInstanceParams(ArgParseable):
             "--compute-dir",
             dest="compute_dir",
             help="(Optional) Path to directory allocated for slurm job. "
-                 f"When not provided, uses '{SLURM_TMP_DIR_ENV_VAR}' "
-                 "environment variable.",
+                 f"When not provided, attempts to use environment variable.",
             type=Path,
-            default=os.getenv(SLURM_TMP_DIR_ENV_VAR),
+            default=get_slurm_compute_node_dir(),
         )
         add_argument_to_parser(
             parser,
@@ -1781,8 +1777,7 @@ class ArrayJobInstanceParams(ArgParseable):
             "--array-job-index",
             dest="array_job_index",
             help="(Optional) 0-based index of array job instance. "
-                 f"When not provided, uses '{SLURM_ARRAY_JOB_INDEX_ENV_VAR}' "
-                 "environment variable.",
+                 f"When not provided, attempts to use environment variable.",
             type=int,
-            default=os.getenv(SLURM_ARRAY_JOB_INDEX_ENV_VAR, None),
+            default=get_slurm_array_job_index(),
         )

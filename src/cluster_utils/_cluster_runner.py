@@ -14,9 +14,9 @@ from typing import Any, ClassVar, Self
 
 from cluster_utils import (
     CLUSTER_UTILS_PACKAGE_URL,
-    SLURM_JOB_NAME_ENV_VAR,
-    SLURM_TMP_DIR_ENV_VAR,
 )
+from cluster_utils.utils.slurm import get_slurm_job_name, \
+    get_slurm_compute_node_dir
 from cluster_utils._config import (
     WORKFLOW_SCRIPT_TOML_FIELD_NAME,
     ClusterUtilsConfig,
@@ -468,7 +468,7 @@ class _LoginRunner(ArgParser):
                 "providing commands to execute would not actually do anything."
             )
 
-        compute_dir = f"${{{SLURM_TMP_DIR_ENV_VAR}}}"
+        compute_dir = f"${{{get_slurm_compute_node_dir()}}}"
 
         # Start run in root directory of compute node
         args: list[str] = ["cd", compute_dir]
@@ -780,10 +780,10 @@ class _ComputeRunner(ArgParser):
 
     @classmethod
     def _get_current_job(cls) -> type[SlurmJob]:
-        slurm_job_name = os.getenv(SLURM_JOB_NAME_ENV_VAR)
+        slurm_job_name = get_slurm_job_name()
         if slurm_job_name is None:
             raise RuntimeError(
-                f"Could not find '{SLURM_JOB_NAME_ENV_VAR}' in environment. "
+                f"Could not find Slurm job name in environment. "
                 "Are you sure this is being run on a compute node?"
             )
 

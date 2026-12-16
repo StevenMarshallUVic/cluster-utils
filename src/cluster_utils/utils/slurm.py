@@ -1,8 +1,18 @@
+import os
 import subprocess
 from types import MappingProxyType
 
 from cluster_utils import Cluster
 from cluster_utils.utils import ON_CLUSTER
+
+HOME_ENV_VAR = "HOME"
+SCRATCH_ENV_VAR = "SCRATCH"
+SBATCH_ACCOUNT_ENV_VAR = "SBATCH_ACCOUNT"
+SLURM_ARRAY_JOB_INDEX_ENV_VAR = "SLURM_ARRAY_TASK_ID"
+SLURM_CPUS_PER_TASK_ENV_VAR = "SLURM_CPUS_PER_TASK"
+SLURM_JOB_NAME_ENV_VAR = "SLURM_JOB_NAME"
+SLURM_MEMORY_ENV_VAR = "SLURM_MEM_PER_NODE"
+SLURM_TMP_DIR_ENV_VAR = "SLURM_TMPDIR"
 
 CLUSTER_TO_GPUS: MappingProxyType[Cluster, tuple[str, ...]] = MappingProxyType({
     Cluster.FIR: ("h100",),
@@ -14,6 +24,50 @@ CLUSTER_TO_GPUS: MappingProxyType[Cluster, tuple[str, ...]] = MappingProxyType({
     Cluster.TAMIA: ("h100", "h200",),
     Cluster.VULCAN: ("l40s",),
 })
+
+
+def get_home_dir() -> str | None:
+    """Get home directory of user. Uses environment variable."""
+    return os.getenv(HOME_ENV_VAR, None)
+
+
+def get_scratch_dir() -> str | None:
+    """Get scratch directory of user. Uses environment variable."""
+    return os.getenv(SCRATCH_ENV_VAR, None)
+
+
+def get_slurm_default_account() -> str | None:
+    """Get default Slurm account for user. Uses environment variable."""
+    return os.getenv(SBATCH_ACCOUNT_ENV_VAR, None)
+
+
+def get_slurm_array_job_index() -> int | None:
+    """Get current Slurm array job's index. Uses environment variable."""
+    array_job_index = os.getenv(SLURM_ARRAY_JOB_INDEX_ENV_VAR, None)
+    return array_job_index if array_job_index is None else int(array_job_index)
+
+
+def get_slurm_cpus() -> int | None:
+    """Get current Slurm job's CPU allocation. Uses environment variable."""
+    array_job_index = os.getenv(SLURM_CPUS_PER_TASK_ENV_VAR, None)
+    return array_job_index if array_job_index is None else int(array_job_index)
+
+
+def get_slurm_job_name() -> str | None:
+    """Get current Slurm job's name. Uses environment variable."""
+    return os.getenv(SLURM_JOB_NAME_ENV_VAR, None)
+
+
+def get_slurm_memory() -> str | None:
+    """Get current Slurm job's memory allocation. Uses environment variable."""
+    return os.getenv(SLURM_MEMORY_ENV_VAR, None)
+
+
+def get_slurm_compute_node_dir() -> Path | None:
+    """Get current Slurm job's assigned compute node local storage.
+    Uses environment variable."""
+    compute_dir = os.getenv(SLURM_TMP_DIR_ENV_VAR, None)
+    return compute_dir if compute_dir is None else Path(compute_dir)
 
 
 def get_scontrol_config() -> dict[str, str]:
