@@ -500,10 +500,10 @@ class _LoginRunner(ArgParser):
                     *[req.requirement_str for req in python_requirements]
             ])
 
-        # Add project directory to python path
-        project_dir = self.paths.project_paths.project_dir
+        # Add project source code directory to python path
+        src_dir = self.paths.project_paths.src_dir
         args.extend([
-            "&&", "export", f'PYTHONPATH="{project_dir.resolve()}:$PYTHONPATH"'
+            "&&", "export", f'PYTHONPATH="{src_dir.resolve()}:$PYTHONPATH"'
         ])
 
         # Execute user's commands after environment is initialized
