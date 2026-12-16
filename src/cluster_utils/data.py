@@ -1242,14 +1242,16 @@ class RunPaths(ArgParseable, JsonSerializable):
         if (run_dir is None) == (input_path is None):
             raise argparse.ArgumentError(
                 None,
-                "Must supply exactly one of '--run-dir' or '--input-path'."
+                "Must supply exactly one of "
+                "'--run-dir' or '--input-path'."
             )
 
         if run_dir is not None:
             if args.run_name:
                 raise argparse.ArgumentError(
                     None,
-                    "Cannot use '--run-name' when '--run-dir' is supplied."
+                    "Cannot use '--run-name' "
+                    "when '--run-dir' is supplied."
                 )
             if not run_dir.is_dir():
                 raise argparse.ArgumentError(
