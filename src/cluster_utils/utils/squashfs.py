@@ -10,6 +10,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from cluster_utils.utils import confirm_program_installed
+from cluster_utils.utils.slurm import get_slurm_cpus
 
 logger = logging.getLogger(Path(__file__).name)
 
@@ -34,7 +35,7 @@ def create_squashfs(
         output_file: Path,
         compression: SquashFSCompressionType = SquashFSCompressionType.GZIP,
         block_size: int | str = "128K",
-        processors: int = 1,
+        processors: int | None = None,
         no_append: bool = True,
         all_root: bool = True,
         no_progress: bool = True,
@@ -67,6 +68,10 @@ def create_squashfs(
         Whether SquashFS file was created successfully.
     """
 
+    processors = processors or get_slurm_cpus() or 1
+    if processors < 1:
+        raise ValueError(f"'{processors=}' must be at least 1.")
+
     confirm_program_installed(MKSQUASHFS_COMMAND)
     args = [
         MKSQUASHFS_COMMAND, source_dir, output_file,
@@ -97,6 +102,7 @@ def create_squashfs(
 def extract_squashfs(
         sqfs_image: Path,
         destination: Path,
+        processors: int | None = None,
 ) -> None:
     """Extract a SquashFS image into a directory.
 
@@ -106,7 +112,13 @@ def extract_squashfs(
         Image to extract.
     destination
         Directory to extract contents of image into.
+    processors
+        Number of threads to use.
     """
+
+    processors = processors or get_slurm_cpus() or 1
+    if processors < 1:
+        raise ValueError(f"'{processors=}' must be at least 1.")
 
     confirm_program_installed(UNSQUASHFS_COMMAND)
 
@@ -124,6 +136,7 @@ def extract_squashfs(
         [
             UNSQUASHFS_COMMAND,
             "-no-progress",
+            "-processors", str(processors),
             "-d", destination,
             sqfs_image,
         ],
