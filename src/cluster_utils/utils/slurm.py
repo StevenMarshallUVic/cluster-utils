@@ -10,6 +10,7 @@ SCRATCH_ENV_VAR = "SCRATCH"
 SBATCH_ACCOUNT_ENV_VAR = "SBATCH_ACCOUNT"
 SLURM_ARRAY_JOB_INDEX_ENV_VAR = "SLURM_ARRAY_TASK_ID"
 SLURM_CPUS_PER_TASK_ENV_VAR = "SLURM_CPUS_PER_TASK"
+SLURM_JOB_ID_ENV_VAR = "SLURM_JOB_ID"
 SLURM_JOB_NAME_ENV_VAR = "SLURM_JOB_NAME"
 SLURM_MEMORY_ENV_VAR = "SLURM_MEM_PER_NODE"
 SLURM_TMP_DIR_ENV_VAR = "SLURM_TMPDIR"
@@ -43,14 +44,20 @@ def get_slurm_default_account() -> str | None:
 
 def get_slurm_array_job_index() -> int | None:
     """Get current Slurm array job's index. Uses environment variable."""
-    array_job_index = os.getenv(SLURM_ARRAY_JOB_INDEX_ENV_VAR, None)
-    return array_job_index if array_job_index is None else int(array_job_index)
+    array_index = os.getenv(SLURM_ARRAY_JOB_INDEX_ENV_VAR, None)
+    return array_index if array_index is None else int(array_index)
 
 
 def get_slurm_cpus() -> int | None:
     """Get current Slurm job's CPU allocation. Uses environment variable."""
-    array_job_index = os.getenv(SLURM_CPUS_PER_TASK_ENV_VAR, None)
-    return array_job_index if array_job_index is None else int(array_job_index)
+    cpus = os.getenv(SLURM_CPUS_PER_TASK_ENV_VAR, None)
+    return cpus if cpus is None else int(cpus)
+
+
+def get_slurm_job_id() -> int | None:
+    """Get current Slurm job's ID. Uses environment variable."""
+    job_id = os.getenv(SLURM_JOB_ID_ENV_VAR, None)
+    return job_id if job_id is None else int(job_id)
 
 
 def get_slurm_job_name() -> str | None:
