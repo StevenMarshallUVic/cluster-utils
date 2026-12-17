@@ -183,21 +183,22 @@ def perform_run(arguments: Iterable[str] | None = None) -> None:
     ]
     args: list[str] = ["bash", "-c", " ".join(python_args)]
 
+    # Add project source dir to python path
+    env = os.environ.copy()
+    current_pythonpath = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = os.pathsep.join(filter(
+        None,
+        [str(paths.src_dir.resolve()), current_pythonpath]
+    ))
+
     # TODO: Find way to remove case where errors are written to stdout after
     #  execution is passed to background thread
 
     # Call in foreground instead of background if help should be displayed
     if is_help_in_args(arguments):
-        sys.path.insert(0, str(paths.src_dir.resolve()))
-        subprocess.run(args, check=True)
+        subprocess.run(args, env=env, check=True)
     else:
         logger.info("Passing execution to virtual environment in background...")
-        env = os.environ.copy()
-        current_pythonpath = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = os.pathsep.join(filter(
-            None,
-            [str(paths.src_dir.resolve()), current_pythonpath]
-        ))
         sys.stdout.flush()
         subprocess.Popen(
             args,
