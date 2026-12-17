@@ -188,6 +188,7 @@ def perform_run(arguments: Iterable[str] | None = None) -> None:
 
     # Call in foreground instead of background if help should be displayed
     if is_help_in_args(arguments):
+        sys.path.insert(0, str(paths.src_dir))
         subprocess.run(args, check=True)
     else:
         logger.info("Passing execution to virtual environment in background...")
