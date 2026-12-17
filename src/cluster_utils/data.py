@@ -1050,17 +1050,12 @@ class RunPaths(ArgParseable, JsonSerializable):
             Paths to input files that do not currently have results.
         """
 
-        logger.debug("Finding missing output input files...")
         if input_dir is None:
             input_dir = self.input_dir
         if output_dir is None:
             output_dir = self.output_dir
 
         completed_ids = []
-        logger.debug(
-            "Found %s completed outputs.",
-            len(completed_ids),
-        )
         if output_dir.is_dir():
             for output_path in sorted(output_dir.iterdir()):
                 output_id = self._get_stem_of_path_with_features(
@@ -1072,10 +1067,6 @@ class RunPaths(ArgParseable, JsonSerializable):
                     completed_ids.append(output_id)
 
         incomplete_paths = []
-        logger.debug(
-            "Found %s incomplete inputs.",
-            len(incomplete_paths),
-        )
         for input_path in sorted(input_dir.iterdir()):
             input_id = self._get_stem_of_path_with_features(
                 input_path,

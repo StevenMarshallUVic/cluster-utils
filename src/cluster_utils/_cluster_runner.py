@@ -49,7 +49,7 @@ from cluster_utils.utils import (
 from cluster_utils.utils.logging import DEFAULT_LOG_LEVEL, get_logging_manager
 from cluster_utils.utils.slurm import (
     get_slurm_compute_node_dir,
-    get_slurm_job_name,
+    get_slurm_job_name, SLURM_TMP_DIR_ENV_VAR,
 )
 from cluster_utils.utils.venv import VenvCreator, VenvPaths
 from cluster_utils.workflow import FullWorkflow
@@ -470,8 +470,7 @@ class _LoginRunner(ArgParser):
                 "providing commands to execute would not actually do anything."
             )
 
-        compute_dir = f"${{{get_slurm_compute_node_dir()}}}"
-        print(repr(compute_dir))  # TODO: Temp debug
+        compute_dir = f"${SLURM_TMP_DIR_ENV_VAR}"
 
         # Start run in root directory of compute node
         args: list[str] = ["cd", compute_dir]
