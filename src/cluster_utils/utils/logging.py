@@ -8,7 +8,7 @@ from logging.handlers import MemoryHandler
 from cluster_utils import IS_DEV_ENVIRONMENT
 
 DEV_LOG_LEVEL = logging.DEBUG
-PROD_LOG_LEVEL = logging.INFO
+PROD_LOG_LEVEL = logging.DEBUG  # TODO: Change back to INFO once debug complete
 DEFAULT_LOG_LEVEL = DEV_LOG_LEVEL if IS_DEV_ENVIRONMENT else PROD_LOG_LEVEL
 
 
