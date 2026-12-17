@@ -1,6 +1,7 @@
 """Handle running functions from command line."""
 
 from __future__ import annotations
+
 import argparse
 import logging
 import os
@@ -14,8 +15,13 @@ from cluster_utils import get_cluster_utils_version, get_project_dir
 from cluster_utils._config import ClusterUtilsConfig
 from cluster_utils._paths import ProjectPaths
 from cluster_utils.data import add_argument_to_parser
-from cluster_utils.utils import ON_CLUSTER, PythonPackage, io, project_init, \
-    is_help_in_args
+from cluster_utils.utils import (
+    ON_CLUSTER,
+    PythonPackage,
+    io,
+    is_help_in_args,
+    project_init,
+)
 from cluster_utils.utils.logging import get_logging_manager
 from cluster_utils.utils.venv import VenvCreator
 

@@ -9,7 +9,7 @@ import subprocess
 from enum import StrEnum
 from pathlib import Path
 
-from cluster_utils.utils import confirm_program_installed
+from cluster_utils.utils import SubprocessRunError, confirm_program_installed
 from cluster_utils.utils.slurm import get_slurm_cpus
 
 logger = logging.getLogger(Path(__file__).name)
@@ -87,16 +87,18 @@ def create_squashfs(
         args.append("-no-progress")
 
     logger.info("Creating SquashFS image at '%s'...", output_file)
-    process = subprocess.run(args, check=True)
-    if process.returncode == 0:
-        logger.info("SquashFS image created successfully!")
-        return True
-    else:
-        logger.warning(
-            f"SquashFS image creation failed with error code "
-            f"{process.returncode}."
-        )
-        return False
+    process = subprocess.run(
+        args,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    if process.returncode != 0:
+        raise SubprocessRunError("SquashFS image creation", process)
+
+    logger.info("SquashFS image created successfully!")
+    return True
 
 
 def extract_squashfs(
@@ -132,7 +134,7 @@ def extract_squashfs(
 
         destination.rmdir()
 
-    subprocess.run(
+    process = subprocess.run(
         [
             UNSQUASHFS_COMMAND,
             "-no-progress",
@@ -140,11 +142,17 @@ def extract_squashfs(
             "-d", destination,
             sqfs_image,
         ],
-        check=True
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
     )
+    if process.returncode != 0:
+        raise SubprocessRunError("SquashFS image extraction", process)
+
     if not destination.is_dir():
         raise RuntimeError(
-            "SquashFS extraction failed."
+            "SquashFS image extraction failed. "
             f"Destination directory not found at '{destination}'."
         )
 
@@ -178,14 +186,13 @@ def squashfuse_mount(squashfs_image: Path, mount_dir: Path) -> bool:
         [
             SQUASHFUSE_COMMAND, squashfs_image, mount_dir,
         ],
-        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
     )
-    if process.returncode == 0:
-        logger.info("SquashFS image mounted successfully!")
-        return True
-    else:
-        logger.warning(
-            "SquashFS image mounting failed with error code %s.",
-            process.returncode,
-        )
-        return False
+    if process.returncode != 0:
+        raise SubprocessRunError("SquashFS image mounting", process)
+
+    logger.info("SquashFS image mounted successfully!")
+    return True

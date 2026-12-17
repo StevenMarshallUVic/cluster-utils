@@ -11,12 +11,14 @@ import os
 import shutil
 import subprocess
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import MISSING, asdict, dataclass, fields
 from enum import Enum, StrEnum, auto
 from pathlib import Path
+from subprocess import CompletedProcess, Popen, SubprocessError
 from types import MappingProxyType
-from typing import Any, Self, Iterable
+from typing import Any, Self
+from warnings import deprecated
 
 from packaging.version import Version
 
@@ -54,6 +56,7 @@ class RunnerStage(StrEnum):
     """Stage performed on a cluster's compute node."""
 
 
+@deprecated("Create subprocess commands for each individual use case.")
 def run_subprocess_command(
         args: str | Path | list[str | Path],
         logger: logging.Logger | None = None,
@@ -115,6 +118,78 @@ def run_subprocess_command(
 
             return False
     return True
+
+
+class _BaseCustomSubprocessError(SubprocessError):
+    def __init__(
+            self,
+            title: str,
+            return_code: int,
+            stdout: str | None = None,
+            stderr: str | None = None,
+    ):
+        """Error caused by subprocess command failing.
+
+        Parameters
+        ----------
+        title
+            Explanation of command run using subprocess.
+        return_code
+            Return code of command.
+        stdout
+            (Optional) Stdout from command.
+        stderr
+            (Optional) Stderr from command.
+        """
+
+        message = f"{title} failed with return code {return_code}."
+        if stdout:
+            message += f"\nStdout:\n{stdout}"
+        if stderr:
+            message += f"\nStderr:\n{stderr}"
+        super().__init__(message)
+
+
+class SubprocessRunError(_BaseCustomSubprocessError):
+    def __init__(self, title: str, process: CompletedProcess):
+        """Error caused by a ``subprocess.run`` command failing.
+
+        Parameters
+        ----------
+        title
+            Explanation of command run using subprocess.
+        process
+            Process that failed.
+        """
+
+        self.process = process
+        super().__init__(
+            title,
+            process.returncode,
+            process.stdout,
+            process.stderr,
+        )
+
+
+class SubprocessPopenError(_BaseCustomSubprocessError):
+    def __init__(self, title: str, popen: Popen):
+        """Error caused by a ``subprocess.Popen`` command failing.
+
+        Parameters
+        ----------
+        title
+            Explanation of command run using subprocess.
+        popen
+            Popen that failed.
+        """
+
+        self.popen = popen
+        super().__init__(
+            title,
+            popen.returncode,
+            popen.stdout.read(),
+            popen.stderr.read(),
+        )
 
 
 @dataclass(frozen=True)

@@ -18,7 +18,7 @@ from setuptools_scm import get_version
 
 from cluster_utils import CLUSTER_UTILS_PACKAGE_NAME, CLUSTER_UTILS_PACKAGE_URL
 from cluster_utils._paths import VenvPaths
-from cluster_utils.utils import ON_CLUSTER, PythonPackage
+from cluster_utils.utils import ON_CLUSTER, PythonPackage, SubprocessRunError
 
 logger = logging.getLogger(Path(__file__).name)
 
@@ -193,15 +193,14 @@ class VenvCreator:
             capture_output=True,
             text=True,
             encoding="utf-8",
-            check=True,
+            check=False,
         )
         if process.returncode != 0:
-            raise RuntimeError(
-                f"Python virtual environment initialization failed with "
-                f"return code {process.returncode}. "
-                f"Stdout:\n{process.stdout}\n"
-                f"Stderr:\n{process.stderr}\n"
+            raise SubprocessRunError(
+                "Python virtual environment initialization",
+                process,
             )
+
         logger.debug("Virtual environment created!")
 
     def upgrade_pip(self) -> None:
@@ -219,14 +218,11 @@ class VenvCreator:
             capture_output=True,
             text=True,
             encoding="utf-8",
-            check=True,
+            check=False,
         )
         if process.returncode != 0:
-            raise RuntimeError(
-                f"Pip upgrade failed with return code {process.returncode}. "
-                f"Stdout:\n{process.stdout}\n"
-                f"Stderr:\n{process.stderr}\n"
-            )
+            raise SubprocessRunError("Pip upgrade", process)
+
         logger.debug("Pip upgraded!")
 
     def install_requirements(self) -> None:
@@ -246,15 +242,14 @@ class VenvCreator:
             capture_output=True,
             text=True,
             encoding="utf-8",
-            check=True,
+            check=False,
         )
         if process.returncode != 0:
-            raise RuntimeError(
-                f"Python requirement installation failed with "
-                f"return code {process.returncode}. "
-                f"Stdout:\n{process.stdout}\n"
-                f"Stderr:\n{process.stderr}\n"
+            raise SubprocessRunError(
+                "Python requirement installation",
+                process,
             )
+
         logger.debug("Requirements installed!")
 
     def source_venv(self) -> None:
@@ -307,15 +302,11 @@ class VenvCreator:
             capture_output=True,
             text=True,
             encoding="utf-8",
-            check=True,
+            check=False,
         )
         if process.returncode != 0:
-            raise RuntimeError(
-                f"Python wheelhouse creation failed with "
-                f"return code {process.returncode}. "
-                f"Stdout:\n{process.stdout}\n"
-                f"Stderr:\n{process.stderr}\n"
-            )
+            raise SubprocessRunError("Python wheelhouse creation", process)
+
         logger.debug(
             "Wheelhouse created at '%s'!",
             wheelhouse_output_dir,

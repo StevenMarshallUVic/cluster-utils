@@ -1,9 +1,10 @@
 import os
 import subprocess
+from pathlib import Path
 from types import MappingProxyType
 
 from cluster_utils import Cluster
-from cluster_utils.utils import ON_CLUSTER
+from cluster_utils.utils import ON_CLUSTER, SubprocessRunError
 
 HOME_ENV_VAR = "HOME"
 SCRATCH_ENV_VAR = "SCRATCH"
@@ -99,11 +100,7 @@ def get_scontrol_config() -> dict[str, str]:
         check=False,
     )
     if process.returncode != 0:
-        raise RuntimeError(
-            f"scontrol config retrieval failed with return code "
-            f"{process.returncode}."
-            f"\nStdout:\n{process.stdout}.\nStderr:\n{process.stderr}"
-        )
+        raise SubprocessRunError("scontrol config retrieval", process)
 
     return {
         line.split("=")[0].strip(): line.split("=")[1].strip()

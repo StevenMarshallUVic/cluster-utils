@@ -1,7 +1,6 @@
 import argparse
 import json
 import logging
-import os
 import shutil
 import subprocess
 import sys
@@ -15,8 +14,6 @@ from typing import Any, ClassVar, Self
 from cluster_utils import (
     CLUSTER_UTILS_PACKAGE_URL,
 )
-from cluster_utils.utils.slurm import get_slurm_job_name, \
-    get_slurm_compute_node_dir
 from cluster_utils._config import (
     WORKFLOW_SCRIPT_TOML_FIELD_NAME,
     ClusterUtilsConfig,
@@ -46,9 +43,14 @@ from cluster_utils.utils import (
     ArgParseable,
     EnumAction,
     PythonPackage,
-    RunnerStage, is_help_in_args,
+    RunnerStage,
+    is_help_in_args,
 )
 from cluster_utils.utils.logging import DEFAULT_LOG_LEVEL, get_logging_manager
+from cluster_utils.utils.slurm import (
+    get_slurm_compute_node_dir,
+    get_slurm_job_name,
+)
 from cluster_utils.utils.venv import VenvCreator, VenvPaths
 from cluster_utils.workflow import FullWorkflow
 from cluster_utils.workflow_utils import ArgParser, find_subclasses_in_script
@@ -427,16 +429,16 @@ class _LoginRunner(ArgParser):
             encoding="utf-8",
             check=False,
         )
-
         job_id = int(process.stdout.strip().split(";")[0]) \
             if process.stdout else None
         success = process.returncode == 0
+
         if success:
             logger.info(
                 "'%s' %s completed!", job.job_name(), job_log_str)
         else:
             logger.warning(
-                "One or more '%s' %s failed. Error code: %s",
+                "'%s' %s failed. Error code: %s",
                 job.job_name(),
                 job_log_str,
                 process.returncode,
@@ -783,7 +785,7 @@ class _ComputeRunner(ArgParser):
         slurm_job_name = get_slurm_job_name()
         if slurm_job_name is None:
             raise RuntimeError(
-                f"Could not find Slurm job name in environment. "
+                "Could not find Slurm job name in environment. "
                 "Are you sure this is being run on a compute node?"
             )
 

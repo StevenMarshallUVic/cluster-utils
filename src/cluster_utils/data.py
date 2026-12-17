@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import shutil
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
@@ -22,12 +21,17 @@ from cluster_utils import (
     get_cluster_utils_version,
     get_project_dir,
 )
-from cluster_utils.utils.slurm import get_slurm_default_account, \
-    get_slurm_array_job_index, get_slurm_compute_node_dir, get_home_dir, \
-    get_scratch_dir, SLURM_MAX_JOBS
 from cluster_utils._config import ClusterUtilsConfig
 from cluster_utils.utils import ArgParseable, JsonSerializable, staticclass
 from cluster_utils.utils.io import sanitize_name
+from cluster_utils.utils.slurm import (
+    SLURM_MAX_JOBS,
+    get_home_dir,
+    get_scratch_dir,
+    get_slurm_array_job_index,
+    get_slurm_compute_node_dir,
+    get_slurm_default_account,
+)
 from cluster_utils.utils.venv import get_project_version
 
 logger = logging.getLogger(Path(__file__).name)
@@ -837,14 +841,14 @@ class ProjectPaths(ArgParseable, JsonSerializable):
         if not args.scratch_dir:
             raise argparse.ArgumentError(
                 None,
-                f"Could not find scratch directory in "
-                f"environment. '--scratch-dir' flag must be provided."
+                "Could not find scratch directory in "
+                "environment. '--scratch-dir' flag must be provided."
             )
 
         if not args.home_dir:
             raise argparse.ArgumentError(
                 None,
-                f"Could not find home directory in environment. "
+                "Could not find home directory in environment. "
                 "'--home-dir' flag must be provided."
             )
 
@@ -1777,7 +1781,7 @@ class ArrayJobInstanceParams(ArgParseable):
             "--compute-dir",
             dest="compute_dir",
             help="(Optional) Path to directory allocated for slurm job. "
-                 f"When not provided, attempts to use environment variable.",
+                 "When not provided, attempts to use environment variable.",
             type=Path,
             default=get_slurm_compute_node_dir(),
         )
@@ -1788,7 +1792,7 @@ class ArrayJobInstanceParams(ArgParseable):
             "--array-job-index",
             dest="array_job_index",
             help="(Optional) 0-based index of array job instance. "
-                 f"When not provided, attempts to use environment variable.",
+                 "When not provided, attempts to use environment variable.",
             type=int,
             default=get_slurm_array_job_index(),
         )
