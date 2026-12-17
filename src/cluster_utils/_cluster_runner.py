@@ -1,6 +1,7 @@
 import argparse
 import json
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -502,10 +503,14 @@ class _LoginRunner(ArgParser):
                     *[req.requirement_str for req in python_requirements]
             ])
 
-        # Add project source code directory to python path
-        src_dir = self.paths.project_paths.src_dir
+        # Add project directories to python path
+        pypath_arg = os.pathsep.join([
+            str(self.paths.project_paths.src_dir.resolve()),
+            str(self.paths.project_paths.project_dir.resolve()),
+            "$PYTHONPATH",
+        ])
         args.extend([
-            "&&", "export", f'PYTHONPATH="{src_dir.resolve()}:$PYTHONPATH"'
+            "&&", "export", f'PYTHONPATH="{pypath_arg}"'
         ])
 
         # Execute user's commands after environment is initialized
