@@ -471,6 +471,7 @@ class _LoginRunner(ArgParser):
             )
 
         compute_dir = f"${{{get_slurm_compute_node_dir()}}}"
+        print(repr(compute_dir))  # TODO: Temp debug
 
         # Start run in root directory of compute node
         args: list[str] = ["cd", compute_dir]
