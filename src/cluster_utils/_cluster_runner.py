@@ -387,7 +387,7 @@ class _LoginRunner(ArgParser):
                     self.paths.run_paths.run_paths_json.resolve(),
                 "--runner-stage", RunnerStage.COMPUTE.name,
                 "--log-level", str(logger.getEffectiveLevel()),
-                *(compute_job_args if compute_job_args is not None else [])
+                *compute_job_args,
             ],
             modules=config.compute_environment.modules,
             python_requirements=venv.requirements,

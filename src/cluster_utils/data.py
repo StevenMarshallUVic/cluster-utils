@@ -293,9 +293,9 @@ class SlurmJob(ABC):
 
     @classmethod
     @abstractmethod
-    def compute_job_args(cls) -> list[str] | None:
+    def compute_job_args(cls) -> list[str]:
         """Additional command line arguments to pass to compute job."""
-        return None
+        return []
 
     @classmethod
     @abstractmethod
