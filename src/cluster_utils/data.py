@@ -30,7 +30,7 @@ from cluster_utils.utils.slurm import (
     get_scratch_dir,
     get_slurm_array_job_index,
     get_slurm_compute_node_dir,
-    get_slurm_default_account,
+    get_slurm_default_account, get_slurm_total_active_jobs,
 )
 from cluster_utils.utils.venv import get_project_version
 
@@ -443,6 +443,7 @@ class SlurmParams(ArgParseable, JsonSerializable):
             f"--wrap={' '.join(wrap_args)}",
         ]
 
+        job_count = 1
         if is_array:
             if self.batch_size is None:
                 raise ValueError(
@@ -464,16 +465,7 @@ class SlurmParams(ArgParseable, JsonSerializable):
                     f"but failed to find max array index."
                 )
 
-            # Use 95% of max to allow other jobs to also run
-            if max_array_index > (SLURM_MAX_JOBS * 0.95):
-                raise RuntimeError(
-                    f"Slurm restricts number of queued/running jobs to "
-                    f"{SLURM_MAX_JOBS}, but {self.job.job_name()} is trying to"
-                    f"queue {max_array_index} array jobs."
-                    f"\nTry increasing batch size or splitting into multiple"
-                    f"smaller runs."
-                )
-
+            job_count = max_array_index
             logger.info(
                 "Creating array job command for %s inputs "
                 "grouped into %s array jobs...",
@@ -485,6 +477,18 @@ class SlurmParams(ArgParseable, JsonSerializable):
             args.append(f"--gpus={self.gpus}")
         if dependencies:
             args.append(f"--dependency={dependencies.as_flag_value()}")
+
+        current_job_count = get_slurm_total_active_jobs()
+        expected_job_count = current_job_count + job_count
+        # Use 98% of max to allow other jobs to also run
+        if expected_job_count > (SLURM_MAX_JOBS * 0.98):
+            raise RuntimeError(
+                f"Slurm restricts number of queued/running jobs to "
+                f"{SLURM_MAX_JOBS}, but {self.job.job_name()} is trying to"
+                f"queue {job_count} jobs."
+                f"\nTry increasing batch size or splitting into multiple"
+                f"smaller runs."
+            )
 
         return args
 
