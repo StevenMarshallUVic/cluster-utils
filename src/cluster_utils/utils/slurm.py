@@ -1,7 +1,9 @@
 import os
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
+from typing import Self
 
 from cluster_utils import Cluster
 from cluster_utils.utils import ON_CLUSTER, SubprocessRunError
@@ -28,6 +30,34 @@ CLUSTER_TO_GPUS: MappingProxyType[Cluster, tuple[str, ...]] = MappingProxyType({
     Cluster.TAMIA: ("h100", "h200",),
     Cluster.VULCAN: ("l40s",),
 })
+
+
+@dataclass(frozen=True)
+class SlurmJobInfo:
+    job_id: str
+    user: str
+    account: str
+    job_name: str
+    status: str
+    time_left: str
+    nodes: int
+    cpus: int
+    tres_per_n: str
+    min_mem: str
+    nodelist: str
+
+    @property
+    def array_job_index(self) -> int | None:
+        return int(self.job_id.split("_")[1]) if "_" in self.job_id else None
+
+    def __post_init__(self):
+        object.__setattr__(self, "nodes", int(self.nodes))
+        object.__setattr__(self, "cpus", int(self.cpus))
+
+
+    @classmethod
+    def from_squeue_line(cls, line: str) -> Self:
+        return cls(*[l for l in line.split(" ") if l.strip()])
 
 
 def get_home_dir() -> str | None:
@@ -78,6 +108,33 @@ def get_slurm_compute_node_dir() -> Path | None:
     Uses environment variable."""
     compute_dir = os.getenv(SLURM_TMP_DIR_ENV_VAR, None)
     return compute_dir if compute_dir is None else Path(compute_dir)
+
+
+def get_slurm_active_jobs() -> list[SlurmJobInfo]:
+    """Get info for all currently pending or running Slurm jobs for the user."""
+
+    if not ON_CLUSTER:
+        return []
+
+    process = subprocess.run(
+        ["squeue", "-u", "$USER", "-r", "-h"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    if process.returncode != 0:
+        raise SubprocessRunError("Slurm active job retrieval", process)
+
+    return [
+        SlurmJobInfo.from_squeue_line(l)
+        for l in process.stdout.splitlines()
+    ]
+
+
+def get_slurm_total_active_jobs() -> int:
+    """Number of Slurm jobs currently pending or running for the user."""
+    return len(get_slurm_active_jobs())
 
 
 def get_scontrol_config() -> dict[str, str]:
