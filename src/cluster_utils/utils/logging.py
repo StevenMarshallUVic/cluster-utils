@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from functools import cache
 from logging import Formatter, Handler, Logger, StreamHandler
 from logging.handlers import MemoryHandler
@@ -10,6 +11,8 @@ from cluster_utils import IS_DEV_ENVIRONMENT
 DEV_LOG_LEVEL = logging.DEBUG
 PROD_LOG_LEVEL = logging.DEBUG  # TODO: Change back to INFO once debug complete
 DEFAULT_LOG_LEVEL = DEV_LOG_LEVEL if IS_DEV_ENVIRONMENT else PROD_LOG_LEVEL
+
+logging.lastResort = None
 
 
 @cache
@@ -104,7 +107,7 @@ class _LoggingManager:
 
     def _build_memory_handler(self) -> MemoryHandler:
         memory_handler = MemoryHandler(
-            capacity=1000,
+            capacity=10000,
             flushLevel=logging.ERROR,
             target=self._build_stderr_stream_handler(),
         )
@@ -115,6 +118,6 @@ class _LoggingManager:
         """Build a StreamHandler for writing to stderr with proper formatting.
         """
 
-        stream_handler = StreamHandler()
+        stream_handler = StreamHandler(stream=sys.stderr)
         stream_handler.formatter = self._formatter
         return stream_handler
