@@ -245,10 +245,7 @@ class _LoginRunner(ArgParser):
         """
 
         self.paths.initialize_run()
-        # TODO: Temp debug print messages
-        print("Before redirecting: ", get_logging_manager()._root_logger.handlers)
         self._redirect_logging_to_attempt_log_file()
-        print("After redirecting: ", get_logging_manager()._root_logger.handlers)
         if not self.paths.run_paths.input_dir.is_dir():
             if not self._initialize_input_dir():
                 return False
