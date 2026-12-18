@@ -146,7 +146,10 @@ def update(arguments: Iterable[str] | None = None) -> None:
             previous_cluster_utils_version,
             new_cluster_utils_version,
         )
-    logger.info("Virtual environment updated!")
+    logger.info(
+        "Virtual environment updated for branch '%s'!",
+        getattr("branch", "main"),
+    )
 
 
 def perform_run(arguments: Iterable[str] | None = None) -> None:
