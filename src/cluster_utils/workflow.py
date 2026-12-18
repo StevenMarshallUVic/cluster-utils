@@ -34,30 +34,12 @@ class LoginWorkflow(ABC):
     @classmethod
     @abstractmethod
     def argument_sources(cls) -> list[type[ArgParseable]]:
-        """Custom command line argument sources."""
-        return []
+        """Custom command line argument sources.
 
-    # noinspection unused-parameter
-    @classmethod
-    @abstractmethod
-    def receive_argument_sources(
-            cls,
-            type_to_instance: dict[type[ArgParseable], ArgParseable],
-    ) -> bool:
-        """Receive instances of argument sources defined in
-        ``argument_sources``, built from command line arguments.
-
-        Parameters
-        ----------
-        type_to_instance
-            Mapping between the type of the argument source and its instance.
-
-        Returns
-        -------
-        bool
-            Whether argument source instances were received as expected.
+        To get instances of these sources, implement virtual method
+        ``receive_argument_sources()``.
         """
-        return True
+        return []
 
     @classmethod
     @abstractmethod
@@ -99,6 +81,27 @@ class LoginWorkflow(ABC):
             paths relative to the root of the zip file.
         """
         raise NotImplementedError()
+
+    # noinspection unused-parameter
+    @classmethod
+    def receive_argument_sources(
+            cls,
+            type_to_instance: dict[type[ArgParseable], ArgParseable],
+    ) -> bool:
+        """Receive instances of argument sources defined in
+        ``argument_sources``, built from command line arguments.
+
+        Parameters
+        ----------
+        type_to_instance
+            Mapping between the type of the argument source and its instance.
+
+        Returns
+        -------
+        bool
+            Whether argument source instances were received as expected.
+        """
+        return True
 
     # noinspection unused-parameter
     @classmethod
