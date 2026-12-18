@@ -1,5 +1,4 @@
 """Classes for running jobs on a cluster."""
-# TODO: Add documentation to all methods, classes, etc.
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
@@ -11,6 +10,21 @@ from cluster_utils.utils import ArgParseable, staticclass
 
 @staticclass
 class LoginWorkflow(ABC):
+    """Handles the portion of a workflow that is run on a login node.
+
+    Notes
+    -----
+    There are multiple virtual methods that can be used to hook into various
+    stages of the workflow to implement custom logic. These include:
+
+    - ``pre_initialize``
+    - ``post_initialize``
+    - ``pre_job_submission``
+    - ``post_job_submission``
+    - ``pre_post_process``
+    - ``post_post_process``
+    """
+
     @classmethod
     @abstractmethod
     def jobs(cls) -> list[type[SlurmJob]]:
@@ -45,12 +59,6 @@ class LoginWorkflow(ABC):
         """
         return True
 
-    # noinspection unused-parameter
-    @classmethod
-    @abstractmethod
-    def pre_initialize(cls, paths: LoginPaths) -> bool:
-        return True
-
     @classmethod
     @abstractmethod
     def transfer_input_to_run(
@@ -68,30 +76,6 @@ class LoginWorkflow(ABC):
             Paths for run to transfer input to.
         """
         raise NotImplementedError()
-
-    # noinspection unused-parameter
-    @classmethod
-    @abstractmethod
-    def post_initialize(cls, paths: LoginPaths) -> bool:
-        return True
-
-    # noinspection unused-parameter
-    @classmethod
-    @abstractmethod
-    def pre_job_submission(cls, paths: LoginPaths) -> bool:
-        return True
-
-    # noinspection unused-parameter
-    @classmethod
-    @abstractmethod
-    def post_job_submission(cls, paths: LoginPaths) -> bool:
-        return True
-
-    # noinspection unused-parameter
-    @classmethod
-    @abstractmethod
-    def pre_post_process(cls, paths: LoginPaths) -> bool:
-        return True
 
     @classmethod
     @abstractmethod
@@ -118,47 +102,92 @@ class LoginWorkflow(ABC):
 
     # noinspection unused-parameter
     @classmethod
-    @abstractmethod
+    def pre_initialize(cls, paths: LoginPaths) -> bool:
+        """Called before built-in initialization is performed."""
+        return True
+
+    # noinspection unused-parameter
+    @classmethod
+    def post_initialize(cls, paths: LoginPaths) -> bool:
+        """Called after built-in initialization has been performed."""
+        return True
+
+    # noinspection unused-parameter
+    @classmethod
+    def pre_job_submission(cls, paths: LoginPaths) -> bool:
+        """Called before Slurm jobs are submitted."""
+        return True
+
+    # noinspection unused-parameter
+    @classmethod
+    def post_job_submission(cls, paths: LoginPaths) -> bool:
+        """Called after Slurm jobs are completed."""
+        return True
+
+    # noinspection unused-parameter
+    @classmethod
+    def pre_post_process(cls, paths: LoginPaths) -> bool:
+        """Called before built-in post-processing is performed."""
+        return True
+
+    # noinspection unused-parameter
+    @classmethod
     def post_post_process(cls, paths: LoginPaths) -> bool:
+        """Called after built-in post-processing has been performed."""
         return True
 
 
 @staticclass
 class ComputeWorkflow(ABC):
+    """Handles the portion of a workflow that is run on a compute node.
+
+    Notes
+    -----
+    There are multiple virtual methods that can be used to hook into various
+    stages of the workflow to implement custom logic. These include:
+
+    - ``pre_initialize``
+    - ``post_initialize``
+    - ``pre_computation``
+    - ``post_computation``
+    - ``pre_post_process``
+    - ``post_post_process``
+    """
+
     # noinspection unused-parameter
     @classmethod
-    @abstractmethod
     def pre_initialize(cls, paths: ComputePaths) -> bool:
+        """Called before built-in initialization is performed."""
         return True
 
     # noinspection unused-parameter
     @classmethod
-    @abstractmethod
     def post_initialize(cls, paths: ComputePaths) -> bool:
+        """Called after built-in initialization has been performed."""
         return True
 
     # noinspection unused-parameter
     @classmethod
-    @abstractmethod
     def pre_computation(cls, paths: ComputePaths) -> bool:
+        """Called before Slurm job computations are performed."""
         return True
 
     # noinspection unused-parameter
     @classmethod
-    @abstractmethod
     def post_computation(cls, paths: ComputePaths) -> bool:
+        """Called after Slurm job computations have been performed."""
         return True
 
     # noinspection unused-parameter
     @classmethod
-    @abstractmethod
     def pre_post_process(cls, paths: ComputePaths) -> bool:
+        """Called before built-in post-processing is performed."""
         return True
 
     # noinspection unused-parameter
     @classmethod
-    @abstractmethod
     def post_post_process(cls, paths: ComputePaths) -> bool:
+        """Called after built-in post-processing has been performed."""
         return True
 
 
@@ -175,21 +204,34 @@ class FullWorkflow(ABC):
     @classmethod
     @abstractmethod
     def project_name(cls) -> str:
-        pass
+        """Name of project.
 
-    @classmethod
+        Used as name for project scratch directory, log messages, etc.
+        """
+        raise NotImplementedError()
+
+    @classmethodare
     @abstractmethod
     def login_workflow(cls) -> type[LoginWorkflow]:
-        pass
+        """Custom workflow for handling execution of the login stage."""
+        raise NotImplementedError()
 
     @classmethod
     @abstractmethod
     def compute_workflow(cls) -> type[ComputeWorkflow]:
-        pass
+        """Custom workflow for handling execution of the compute stage."""
+        raise NotImplementedError()
 
     @classmethod
-    def perform_workflow(cls, arguments: Iterable[str] | None = None):
-        """Main entrypoint into cluster utils workflow."""
+    def perform_workflow(cls, arguments: Iterable[str] | None = None) -> None:
+        """Main entrypoint into cluster utils workflow.
+
+        Parameters
+        ----------
+        arguments
+            (Optional) When provided, uses given args instead of
+            command line args.
+        """
 
         from cluster_utils import _cluster_runner
         _cluster_runner.run_workflow(cls, arguments)

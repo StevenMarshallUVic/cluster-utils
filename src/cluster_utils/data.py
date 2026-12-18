@@ -194,6 +194,19 @@ class SlurmDependencies:
 
 @staticclass
 class SlurmJob(ABC):
+    """Job to be run on a Slurm cluster.
+
+    Notes
+    -----
+    There are multiple virtual methods that can be used to hook into various
+    stages of the workflow to implement custom logic. These include:
+
+    - ``pre_initialize``
+    - ``post_initialize``
+    - ``pre_post_process``
+    - ``post_post_process``
+    """
+
     @classmethod
     @abstractmethod
     def job_name(cls) -> str:
@@ -202,7 +215,7 @@ class SlurmJob(ABC):
     @classmethod
     @abstractmethod
     def slurm_job_name(cls) -> str:
-        """Name of Slurm job. Will be shown in slurm job displays."""
+        """Name of Slurm job. Will be shown in Slurm job displays."""
 
     @classmethod
     @abstractmethod
@@ -241,7 +254,7 @@ class SlurmJob(ABC):
     def gpus(cls) -> str | None:
         """Optional type and number of GPUs to allocate.
 
-        The function `utils.slurm.get_gpus_for_cluster()` can be helpful
+        The function ``utils.slurm.get_gpus_for_cluster()`` can be helpful
         for finding valid GPUs on cluster to select from.
         """
         return None
@@ -311,18 +324,6 @@ class SlurmJob(ABC):
     # noinspection unused-parameter
     @classmethod
     @abstractmethod
-    def pre_initialize(cls, paths: ComputePaths) -> bool:
-        return True
-
-    # noinspection unused-parameter
-    @classmethod
-    @abstractmethod
-    def post_initialize(cls, paths: ComputePaths) -> bool:
-        return True
-
-    # noinspection unused-parameter
-    @classmethod
-    @abstractmethod
     def perform_computations(cls, paths: ComputePaths) -> bool:
         """Perform computational work for job.
 
@@ -343,14 +344,26 @@ class SlurmJob(ABC):
 
     # noinspection unused-parameter
     @classmethod
-    @abstractmethod
-    def pre_post_process(cls, paths: ComputePaths) -> bool:
+    def pre_initialize(cls, paths: ComputePaths) -> bool:
+        """Called before built-in initialization is performed."""
         return True
 
     # noinspection unused-parameter
     @classmethod
-    @abstractmethod
+    def post_initialize(cls, paths: ComputePaths) -> bool:
+        """Called after built-in initialization has been performed."""
+        return True
+
+    # noinspection unused-parameter
+    @classmethod
+    def pre_post_process(cls, paths: ComputePaths) -> bool:
+        """Called before built-in post-processing is performed."""
+        return True
+
+    # noinspection unused-parameter
+    @classmethod
     def post_post_process(cls, paths: ComputePaths) -> bool:
+        """Called after built-in post-processing has been performed."""
         return True
 
 
