@@ -59,13 +59,19 @@ class _LoggingManager:
         """
 
         # Rebuild fresh memory handler
-        self._flush_and_close_memory_handler()
-        memory_handler = self._build_memory_handler()
+        old_memory_handler = self._memory_handler
+        if old_memory_handler is not None:
+            self._flush_and_close_handler(old_memory_handler)
 
-        # Set memory handler as root logger's only handler
-        self._remove_all_handlers_from_root_logger()
-        self._root_logger.addHandler(memory_handler)
-        self._memory_handler = memory_handler
+        new_memory_handler = self._build_memory_handler()
+
+        # Set new memory handler as root logger's only handler
+        self._root_logger.addHandler(new_memory_handler)
+        for handler in self._root_logger.handlers:
+            if handler != new_memory_handler:
+                self._root_logger.removeHandler(handler)
+
+        self._memory_handler = new_memory_handler
 
     def redirect_all_logging_to_handler(self, handler: Handler) -> None:
         """Redirect all buffered log messages to flush to the specified handler,
@@ -80,30 +86,29 @@ class _LoggingManager:
         # Use preconfigured formatter
         handler.formatter = self._formatter
 
-        # Flush buffered log messages to handler
-        if self._memory_handler:
-            self._memory_handler.setTarget(handler)
-            self._flush_and_close_memory_handler()
-
-        self._memory_handler = None
-
-        # Replace root logger handlers with provided handler
-        self._remove_all_handlers_from_root_logger()
+        # Add new handler to root logger
         self._root_logger.addHandler(handler)
 
-    def _remove_all_handlers_from_root_logger(self) -> None:
-        """Remove all handlers from the root logger."""
-        for handler in self._root_logger.handlers:
-            self._root_logger.removeHandler(handler)
+        # Flush buffered log messages to handler
+        if self._memory_handler is not None:
+            self._memory_handler.setTarget(handler)
+            self._flush_and_close_handler(self._memory_handler)
+            for h in self._root_logger.handlers:
+                if h != handler:
+                    self._root_logger.removeHandler(h)
+            self._memory_handler = None
 
-    def _flush_and_close_memory_handler(self) -> None:
-        if self._memory_handler is None:
-            return
+    def _flush_and_close_handler(self, handler: Handler) -> None:
+        """Flush and close a handler."""
 
-        self._memory_handler.flush()
-        self._memory_handler.close()
+        handler.flush()
+        handler.close()
 
     def _build_memory_handler(self) -> MemoryHandler:
+        """Create memory handler for storing log messages until logging can
+        be redirected.
+        """
+
         memory_handler = MemoryHandler(
             capacity=10000,
             flushLevel=logging.ERROR,
@@ -113,8 +118,7 @@ class _LoggingManager:
         return memory_handler
 
     def _build_stderr_stream_handler(self) -> StreamHandler:
-        """Build a StreamHandler for writing to stderr with proper formatting.
-        """
+        """Build StreamHandler for writing to stderr with proper formatting."""
 
         stream_handler = StreamHandler(stream=sys.stderr)
         stream_handler.formatter = self._formatter
