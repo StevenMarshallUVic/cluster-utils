@@ -48,10 +48,7 @@ from cluster_utils.utils import (
     is_help_in_args,
 )
 from cluster_utils.utils.logging import DEFAULT_LOG_LEVEL, get_logging_manager
-from cluster_utils.utils.slurm import (
-    get_slurm_compute_node_dir,
-    get_slurm_job_name, SLURM_TMP_DIR_ENV_VAR,
-)
+from cluster_utils.utils.slurm import get_slurm_job_name, SLURM_TMP_DIR_ENV_VAR
 from cluster_utils.utils.venv import VenvCreator, VenvPaths
 from cluster_utils.workflow import FullWorkflow
 from cluster_utils.workflow_utils import ArgParser, find_subclasses_in_script
@@ -248,7 +245,10 @@ class _LoginRunner(ArgParser):
         """
 
         self.paths.initialize_run()
+        # TODO: Temp debug print messages
+        print("Before redirecting: ", get_logging_manager()._root_logger.handlers)
         self._redirect_logging_to_attempt_log_file()
+        print("After redirecting: ", get_logging_manager()._root_logger.handlers)
         if not self.paths.run_paths.input_dir.is_dir():
             if not self._initialize_input_dir():
                 return False
