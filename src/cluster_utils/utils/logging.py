@@ -12,8 +12,6 @@ DEV_LOG_LEVEL = logging.DEBUG
 PROD_LOG_LEVEL = logging.DEBUG  # TODO: Change back to INFO once debug complete
 DEFAULT_LOG_LEVEL = DEV_LOG_LEVEL if IS_DEV_ENVIRONMENT else PROD_LOG_LEVEL
 
-logging.lastResort = None
-
 
 @cache
 def get_logging_manager() -> _LoggingManager:
