@@ -48,7 +48,7 @@ from cluster_utils.utils import (
     is_help_in_args,
 )
 from cluster_utils.utils.logging import DEFAULT_LOG_LEVEL, get_logging_manager
-from cluster_utils.utils.slurm import get_slurm_job_name, SLURM_TMP_DIR_ENV_VAR
+from cluster_utils.utils.slurm import SLURM_TMP_DIR_ENV_VAR, get_slurm_job_name
 from cluster_utils.utils.venv import VenvCreator, VenvPaths
 from cluster_utils.workflow import FullWorkflow
 from cluster_utils.workflow_utils import ArgParser, find_subclasses_in_script

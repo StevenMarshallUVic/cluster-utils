@@ -210,7 +210,7 @@ class FullWorkflow(ABC):
         """
         raise NotImplementedError()
 
-    @classmethodare
+    @classmethod
     @abstractmethod
     def login_workflow(cls) -> type[LoginWorkflow]:
         """Custom workflow for handling execution of the login stage."""
