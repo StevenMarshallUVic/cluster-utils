@@ -24,6 +24,7 @@ from cluster_utils._paths import ProjectPaths as CliProjectPaths
 from cluster_utils.data import (
     ArrayJobData,
     ArrayJobInstanceParams,
+    ArraySlurmJob,
     AttemptMetadata,
     AttemptPaths,
     ComputeNodePaths,
@@ -35,9 +36,10 @@ from cluster_utils.data import (
     SlurmDependencies,
     SlurmDependency,
     SlurmDependencyType,
-    SlurmJob,
     SlurmJobType,
     SlurmParams,
+    SoloSlurmJob,
+    _SlurmJob,
 )
 from cluster_utils.utils import (
     ON_CLUSTER,
@@ -85,9 +87,8 @@ class _LoginRunner(ArgParser):
             *login_workflow.argument_sources(),
         ]
         for job in login_workflow.jobs():
-            argument_sources.append(
-                SlurmParams.create_subclass_from_job(job)
-            )
+            argument_sources.append(SlurmParams.create_subclass_from_job(job))
+
         return argument_sources
 
     def run(self) -> bool:
@@ -132,16 +133,17 @@ class _LoginRunner(ArgParser):
             return False
 
         logger.debug("Checking for missing outputs...")
-        job_to_missing_outputs = self._get_missing_outputs_for_jobs()
-        if any(len(o) > 0 for o in job_to_missing_outputs.values()):
+        remaining_jobs = self._get_remaining_jobs()
+        if any(remaining_jobs):
             logger.warning(
-                "The following jobs are missing one or more outputs, "
-                "skipping post-processing:\n\t - %s",
+                "The following jobs have not been completed to their "
+                "entirety, skipping post-processing:\n\t - %s",
                 "\n\t - ".join([
-                    f"{job_name}: {len(missing_outputs)}"
-                    for job_name, missing_outputs
-                    in job_to_missing_outputs.items()
-                    if len(missing_outputs) > 0
+                    f"{job.job_name()}: "
+                    f"{len(job.get_missing_output_input_files(
+                        self.paths.run_paths
+                    )) if issubclass(job, ArraySlurmJob) else 1} remaining"
+                    for job in remaining_jobs
                 ])
             )
             return False
@@ -287,8 +289,8 @@ class _LoginRunner(ArgParser):
             ]) if len(metadata.additional_versions) > 0 else "",
         )
 
-        job_to_slurm_id: dict[type[SlurmJob], int | None] = {}
-        job_to_success: dict[type[SlurmJob], bool] = {}
+        job_to_slurm_id: dict[type[_SlurmJob], int | None] = {}
+        job_to_success: dict[type[_SlurmJob], bool] = {}
         for job in self.full_workflow.login_workflow().jobs():
             depends: list[SlurmDependency] = []
             for depend_job, depend_type in job.job_dependencies().items():
@@ -320,7 +322,6 @@ class _LoginRunner(ArgParser):
             slurm_id, success = self.submit_slurm_job(
                 job,
                 dependencies=dependencies,
-                is_array=(job.job_type() == SlurmJobType.ARRAY),
             )
             job_to_slurm_id[job] = slurm_id
             job_to_success[job] = success
@@ -333,9 +334,8 @@ class _LoginRunner(ArgParser):
 
     def submit_slurm_job(
             self,
-            job: type[SlurmJob],
+            job: type[_SlurmJob],
             dependencies: SlurmDependencies | None = None,
-            is_array: bool = False,
     ) -> tuple[int | None, bool]:
         """Submit a Slurm job to handle the compute portion of the job.
 
@@ -345,8 +345,6 @@ class _LoginRunner(ArgParser):
             Job to submit.
         dependencies
             Jobs that this job depends on.
-        is_array
-            Whether job should be submitted as a Slurm array job or single job.
 
         Returns
         -------
@@ -354,7 +352,7 @@ class _LoginRunner(ArgParser):
             Tuple in the form: (job_id, success).
         """
 
-        job_log_str = "array jobs" if is_array else "job"
+        job_log_str = "array jobs" if issubclass(job, ArraySlurmJob) else "job"
         logger.debug(
             "Preparing job submission for '%s' %s.",
             job.job_name(),
@@ -398,7 +396,6 @@ class _LoginRunner(ArgParser):
             self.paths,
             wrap_args,
             dependencies,
-            is_array,
         )
         if args is None:
             logger.info(
@@ -558,21 +555,28 @@ class _LoginRunner(ArgParser):
             )
         logger.info("All jobs complete!")
 
-    def _get_missing_outputs_for_jobs(self) -> dict[str, list[Path]]:
-        """Get missing outputs for each job.
+    def _get_remaining_jobs(self) -> list[type[_SlurmJob]]:
+        """Get jobs that need to be performed before run can be
+        considered complete.
 
         Returns
         -------
-        dict[str, list[Path]]
-            Dictionary mapping job names to their missing outputs.
+        list[type[SlurmJob]]:
+            Jobs that still need to be run.
         """
 
-        return {
-            job.job_name(): job.get_missing_output_input_files(
-                self.paths.run_paths
-            )
-            for job in self.full_workflow.login_workflow().jobs()
-        }
+        run_paths = self.paths.run_paths
+        remaining_jobs = []
+        for job in self.full_workflow.login_workflow().jobs():
+            if issubclass(job, ArraySlurmJob):
+                if any(job.get_missing_output_input_files(run_paths)):
+                    remaining_jobs.append(job)
+            elif issubclass(job, SoloSlurmJob):
+                if job.is_job_needed(run_paths):
+                    remaining_jobs.append(job)
+            else:
+                raise TypeError(f"Unsupported SlurmJob type: {job}.")
+        return remaining_jobs
 
     def post_process(self) -> bool:
         """Performing post-processing after the compute stage completes.
@@ -783,7 +787,7 @@ class _ComputeRunner(ArgParser):
         return [ArrayJobInstanceParams]
 
     @classmethod
-    def _get_current_job(cls) -> type[SlurmJob]:
+    def _get_current_job(cls) -> type[_SlurmJob]:
         slurm_job_name = get_slurm_job_name()
         if slurm_job_name is None:
             raise RuntimeError(

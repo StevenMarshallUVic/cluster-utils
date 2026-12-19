@@ -4,7 +4,13 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from pathlib import Path
 
-from cluster_utils.data import ComputePaths, LoginPaths, RunPaths, SlurmJob
+from cluster_utils.data import (
+    ArraySlurmJob,
+    ComputePaths,
+    LoginPaths,
+    RunPaths,
+    SoloSlurmJob,
+)
 from cluster_utils.utils import ArgParseable, staticclass
 
 
@@ -27,7 +33,7 @@ class LoginWorkflow(ABC):
 
     @classmethod
     @abstractmethod
-    def jobs(cls) -> list[type[SlurmJob]]:
+    def jobs(cls) -> list[type[ArraySlurmJob | SoloSlurmJob]]:
         """Jobs to run. Jobs are submitted in this order."""
         raise NotImplementedError()
 

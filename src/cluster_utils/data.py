@@ -30,7 +30,8 @@ from cluster_utils.utils.slurm import (
     get_scratch_dir,
     get_slurm_array_job_index,
     get_slurm_compute_node_dir,
-    get_slurm_default_account, get_slurm_total_active_jobs,
+    get_slurm_default_account,
+    get_slurm_total_active_jobs,
 )
 from cluster_utils.utils.venv import get_project_version
 
@@ -193,8 +194,8 @@ class SlurmDependencies:
 
 
 @staticclass
-class SlurmJob(ABC):
-    """Job to be run on a Slurm cluster.
+class _SlurmJob(ABC):
+    """Abstract base class for a job to be run on a Slurm cluster.
 
     Notes
     -----
@@ -241,16 +242,6 @@ class SlurmJob(ABC):
 
     @classmethod
     @abstractmethod
-    def default_batch_size(cls) -> int | None:
-        """Default number of inputs to batch together if an override is not
-        provided on the command line.
-
-        Set to None if batching is not relevant for job.
-        """
-        return None
-
-    @classmethod
-    @abstractmethod
     def gpus(cls) -> str | None:
         """Optional type and number of GPUs to allocate.
 
@@ -277,7 +268,7 @@ class SlurmJob(ABC):
 
     @classmethod
     @abstractmethod
-    def job_dependencies(cls) -> dict[type[SlurmJob], SlurmDependencyType]:
+    def job_dependencies(cls) -> dict[type[_SlurmJob], SlurmDependencyType]:
         """Mapping between jobs that this job depends on and the nature
         of the dependency.
         """
@@ -296,30 +287,6 @@ class SlurmJob(ABC):
     def compute_job_args(cls) -> list[str]:
         """Additional command line arguments to pass to compute job."""
         return []
-
-    @classmethod
-    @abstractmethod
-    def get_missing_output_input_files(
-            cls,
-            run_paths: RunPaths,
-    ) -> list[Path]:
-        """Identify all input files that do not have a corresponding output
-        file.
-
-        The ``RunPaths.get_missing_output_input_files()`` method can
-        be very helpful here.
-
-        Parameters
-        ----------
-        run_paths
-            Path for the run.
-
-        Returns
-        -------
-        list[Path]
-            Paths to input files that need to be run through this job.
-        """
-        return run_paths.get_missing_output_input_files()
 
     # noinspection unused-parameter
     @classmethod
@@ -368,6 +335,89 @@ class SlurmJob(ABC):
 
 
 @dataclass(frozen=True)
+class ArraySlurmJob(_SlurmJob):
+    """A job to be run as an array job on a Slurm cluster.
+
+    Notes
+    -----
+    There are multiple virtual methods that can be used to hook into various
+    stages of the workflow to implement custom logic. These include:
+
+    - ``pre_initialize``
+    - ``post_initialize``
+    - ``pre_post_process``
+    - ``post_post_process``
+    """
+
+    @classmethod
+    @abstractmethod
+    def default_batch_size(cls) -> int | None:
+        """Default number of inputs to batch together if an override is not
+        provided on the command line.
+
+        Set to None if batching is not relevant for job.
+        """
+        return None
+
+    @classmethod
+    @abstractmethod
+    def get_missing_output_input_files(
+            cls,
+            run_paths: RunPaths,
+    ) -> list[Path]:
+        """Identify all input files that do not have a corresponding output
+        file.
+
+        The ``RunPaths.get_missing_output_input_files()`` method can
+        be very helpful here.
+
+        Parameters
+        ----------
+        run_paths
+            Path for the run.
+
+        Returns
+        -------
+        list[Path]
+            Paths to input files that need to be run through this job.
+        """
+        return run_paths.get_missing_output_input_files()
+
+
+@dataclass(frozen=True)
+class SoloSlurmJob(_SlurmJob):
+    """A job to be run on its own on a Slurm cluster.
+
+    Notes
+    -----
+    There are multiple virtual methods that can be used to hook into various
+    stages of the workflow to implement custom logic. These include:
+
+    - ``pre_initialize``
+    - ``post_initialize``
+    - ``pre_post_process``
+    - ``post_post_process``
+    """
+
+    # noinspection unused-parameter
+    @classmethod
+    @abstractmethod
+    def is_job_needed(cls, run_paths: RunPaths) -> bool:
+        """Whether job should be performed.
+
+        Parameters
+        ----------
+        run_paths
+            Path for the run.
+
+        Returns
+        -------
+        list[Path]
+            Paths to input files that need to be run through this job.
+        """
+        return False
+
+@dataclass(frozen=True)
 class SlurmParams(ArgParseable, JsonSerializable):
     """Base class for storing slurm parameters data.
 
@@ -393,14 +443,13 @@ class SlurmParams(ArgParseable, JsonSerializable):
     batch_size: int | None = None
     gpus: str | None = None
 
-    job: ClassVar[type[SlurmJob]]
+    job: ClassVar[type[_SlurmJob]]
 
     def build_sbatch_command(
             self,
             paths: LoginPaths,
             wrap_args: list[str],
             dependencies: SlurmDependencies | None = None,
-            is_array: bool = False,
     ) -> list[str | Path] | None:
         """Submit a slurm array job to handle the compute portion of the job.
 
@@ -412,8 +461,6 @@ class SlurmParams(ArgParseable, JsonSerializable):
             Commands to execute within job.
         dependencies
             Jobs that this job depends on.
-        is_array
-            Whether job should be submitted as a Slurm array job or single job.
 
         Returns
         -------
@@ -422,10 +469,8 @@ class SlurmParams(ArgParseable, JsonSerializable):
             using sbatch, or None if job should not be submitted.
         """
 
-        remaining_input_files = self.job.get_missing_output_input_files(
-            paths.run_paths,
-        )
-        if not remaining_input_files:
+        if (issubclass(self.job, SoloSlurmJob)
+                and not self.job.is_job_needed(paths.run_paths)):
             return None
 
         log_file = paths.attempt_paths.get_job_log_file_path(self.job)
@@ -444,7 +489,13 @@ class SlurmParams(ArgParseable, JsonSerializable):
         ]
 
         job_count = 1
-        if is_array:
+        if issubclass(self.job, ArraySlurmJob):
+            remaining_input_files = self.job.get_missing_output_input_files(
+                paths.run_paths,
+            )
+            if not remaining_input_files:
+                return None
+
             if self.batch_size is None:
                 raise ValueError(
                     f"Cannot submit array job for job without batch size: "
@@ -493,7 +544,7 @@ class SlurmParams(ArgParseable, JsonSerializable):
         return args
 
     @classmethod
-    def create_subclass_from_job(cls, job: type[SlurmJob]) -> type[SlurmParams]:
+    def create_subclass_from_job(cls, job: type[_SlurmJob]) -> type[SlurmParams]:
         return cast(
             type[SlurmParams],
             type(
@@ -564,11 +615,14 @@ class SlurmParams(ArgParseable, JsonSerializable):
             args: argparse.Namespace,
             **fallbacks: Any,
     ) -> Self:
-        fallbacks.setdefault("batch_size", cls.job.default_batch_size())
         fallbacks.setdefault("memory", cls.job.default_memory())
         fallbacks.setdefault("time", cls.job.default_time())
         fallbacks.setdefault("cpus_per_task", cls.job.default_cpus_per_task())
         fallbacks.setdefault("gpus", cls.job.gpus())
+
+        if issubclass(cls.job, ArraySlurmJob):
+            fallbacks.setdefault("batch_size", cls.job.default_batch_size())
+
         arg_parseable: ArgParseable = super()
         return arg_parseable.from_args(
             args,
@@ -968,7 +1022,7 @@ class RunPaths(ArgParseable, JsonSerializable):
         return (self.params_dir /
                 (sanitize_name(job_name) + self.SLURM_PARAMS_JSON_SUFFIX))
 
-    def get_output_dir_for_job(self, job: type[SlurmJob]) -> Path:
+    def get_output_dir_for_job(self, job: type[_SlurmJob]) -> Path:
         return self.output_dir / job.job_name()
 
     def initialize_run_dir(self) -> None:
@@ -1337,10 +1391,10 @@ class AttemptPaths(JsonSerializable):
         """Directory of array job data for the current attempt."""
         return self.attempt_dir / "array_job_data"
 
-    def get_array_job_data_dir_for_job(self, job: type[SlurmJob]) -> Path:
+    def get_array_job_data_dir_for_job(self, job: type[_SlurmJob]) -> Path:
         return self.array_job_data_root_dir / job.job_name()
 
-    def get_job_log_file_path(self, job: type[SlurmJob]) -> Path:
+    def get_job_log_file_path(self, job: type[_SlurmJob]) -> Path:
         match job.job_type():
             case SlurmJobType.ARRAY:
                 return self.logs_dir / f"{job.job_name()}-%A_%a.log"
