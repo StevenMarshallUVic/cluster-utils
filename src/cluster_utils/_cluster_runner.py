@@ -140,9 +140,8 @@ class _LoginRunner(ArgParser):
                 "entirety, skipping post-processing:\n\t - %s",
                 "\n\t - ".join([
                     f"{job.job_name()}: "
-                    f"{len(job.get_missing_output_input_files(
-                        self.paths.run_paths
-                    )) if issubclass(job, ArraySlurmJob) else 1} remaining"
+                    f"{len(job.get_missing_output_input_files(self.paths)) 
+                    if issubclass(job, ArraySlurmJob) else 1} remaining"
                     for job in remaining_jobs
                 ])
             )
@@ -565,14 +564,13 @@ class _LoginRunner(ArgParser):
             Jobs that still need to be run.
         """
 
-        run_paths = self.paths.run_paths
         remaining_jobs = []
         for job in self.full_workflow.login_workflow().jobs():
             if issubclass(job, ArraySlurmJob):
-                if any(job.get_missing_output_input_files(run_paths)):
+                if any(job.get_missing_output_input_files(self.paths)):
                     remaining_jobs.append(job)
             elif issubclass(job, SoloSlurmJob):
-                if job.is_job_needed(run_paths):
+                if job.is_job_needed(self.paths):
                     remaining_jobs.append(job)
             else:
                 raise TypeError(f"Unsupported SlurmJob type: {job}.")

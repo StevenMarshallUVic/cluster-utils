@@ -359,12 +359,10 @@ class ArraySlurmJob(_SlurmJob):
         """
         return None
 
+    # noinspection unused-parameter
     @classmethod
     @abstractmethod
-    def get_missing_output_input_files(
-            cls,
-            run_paths: RunPaths,
-    ) -> list[Path]:
+    def get_missing_output_input_files(cls, paths: LoginPaths) -> list[Path]:
         """Identify all input files that do not have a corresponding output
         file.
 
@@ -373,8 +371,8 @@ class ArraySlurmJob(_SlurmJob):
 
         Parameters
         ----------
-        run_paths
-            Path for the run.
+        paths
+            Paths for the instance.
 
         Returns
         -------
@@ -402,18 +400,18 @@ class SoloSlurmJob(_SlurmJob):
     # noinspection unused-parameter
     @classmethod
     @abstractmethod
-    def is_job_needed(cls, run_paths: RunPaths) -> bool:
-        """Whether job should be performed.
+    def is_job_needed(cls, paths: LoginPaths) -> bool:
+        """Decide whether job needs to be performed.
 
         Parameters
         ----------
-        run_paths
-            Path for the run.
+        paths
+            Path for the instance.
 
         Returns
         -------
-        list[Path]
-            Paths to input files that need to be run through this job.
+        bool
+            Whether job should be performed.
         """
         return False
 
@@ -490,10 +488,8 @@ class SlurmParams(ArgParseable, JsonSerializable):
 
         job_count = 1
         if issubclass(self.job, ArraySlurmJob):
-            remaining_input_files = self.job.get_missing_output_input_files(
-                paths.run_paths,
-            )
-            if not remaining_input_files:
+            missing_input_files = self.job.get_missing_output_input_files(paths)
+            if not missing_input_files:
                 return None
 
             if self.batch_size is None:
@@ -504,7 +500,7 @@ class SlurmParams(ArgParseable, JsonSerializable):
 
             ArrayJobData.write_array_job_data(
                 paths.attempt_paths.get_array_job_data_dir_for_job(self.job),
-                remaining_input_files,
+                missing_input_files,
                 self.batch_size,
             )
             max_array_index = ArrayJobData.find_greatest_array_job_index(
@@ -512,7 +508,7 @@ class SlurmParams(ArgParseable, JsonSerializable):
             )
             if max_array_index is None:
                 raise ValueError(
-                    f"{remaining_input_files} inputs remaining "
+                    f"{missing_input_files} inputs remaining "
                     f"but failed to find max array index."
                 )
 
@@ -520,7 +516,7 @@ class SlurmParams(ArgParseable, JsonSerializable):
             logger.info(
                 "Creating array job command for %s inputs "
                 "grouped into %s array jobs...",
-                len(remaining_input_files),
+                len(missing_input_files),
                 max_array_index + 1,
             )
             args.append(f"--array=0-{max_array_index}")
