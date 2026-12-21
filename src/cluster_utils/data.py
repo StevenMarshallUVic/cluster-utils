@@ -490,7 +490,7 @@ class SlurmParams(ArgParseable, JsonSerializable):
             f"--account={paths.project_paths.account}",
             f"--ntasks={self.ntasks}",
             f"--cpus-per-task={self.cpus_per_task}",
-            f"--mem-per-cpu={SlurmMemory(self.memory) / total_cpus}",
+            f"--mem-per-cpu={(SlurmMemory(self.memory) / total_cpus).value}",
             f"--time={self.time}",
             f"--output={log_file}",
             f"--error={log_file}",
