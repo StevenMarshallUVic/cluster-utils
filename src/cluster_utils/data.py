@@ -240,6 +240,14 @@ class _SlurmJob(ABC):
 
     @classmethod
     @abstractmethod
+    def default_ntasks(cls) -> int:
+        """Default number of tasks to allocate if an override is not
+        provided on the command line.
+        """
+        return 1
+
+    @classmethod
+    @abstractmethod
     def gpus(cls) -> str | None:
         """Optional type and number of GPUs to allocate.
 
@@ -434,10 +442,12 @@ class SlurmParams(ArgParseable, JsonSerializable):
     """
 
     DEFAULT_CPUS_PER_TASK = 1
+    DEFAULT_NTASKS = 1
 
     memory: str
     time: str
     cpus_per_task: int = DEFAULT_CPUS_PER_TASK
+    ntasks: int = DEFAULT_NTASKS
     batch_size: int | None = None
     gpus: str | None = None
 
@@ -476,6 +486,7 @@ class SlurmParams(ArgParseable, JsonSerializable):
             "sbatch",
             f"--job-name={self.job.slurm_job_name()}",
             f"--account={paths.project_paths.account}",
+            f"--ntasks={self.ntasks}",
             f"--cpus-per-task={self.cpus_per_task}",
             f"--mem={self.memory}",
             f"--time={self.time}",
@@ -581,6 +592,8 @@ class SlurmParams(ArgParseable, JsonSerializable):
             "--cpus-per-task", "--cpus",
             dest="cpus_per_task",
             help="(Optional) How many CPUs to allocate for each slurm job. "
+                 "Some programs require multiple tasks rather than CPUs. "
+                 "See `--ntasks` for details. "
                  "When not supplied, uses default CPU allocation.",
             type=int,
         )
@@ -593,6 +606,18 @@ class SlurmParams(ArgParseable, JsonSerializable):
             help="(Optional) Amount of memory to allocate for each slurm job. "
                  "When not supplied, uses default memory allocation.",
             type=str,
+        )
+        add_argument_to_parser(
+            parser,
+            group,
+            prefix,
+            "--ntasks",
+            dest="ntasks",
+            help="(Optional) Number of tasks to allocate for each slurm job. "
+                 "Some programs require multiple CPUs rather than tasks. "
+                 "See `--cpus-per-task` for details. "
+                 "When not supplied, uses default task allocation.",
+            type=int,
         )
         add_argument_to_parser(
             parser,
@@ -614,6 +639,7 @@ class SlurmParams(ArgParseable, JsonSerializable):
         fallbacks.setdefault("memory", cls.job.default_memory())
         fallbacks.setdefault("time", cls.job.default_time())
         fallbacks.setdefault("cpus_per_task", cls.job.default_cpus_per_task())
+        fallbacks.setdefault("ntasks", cls.job.default_ntasks())
         fallbacks.setdefault("gpus", cls.job.gpus())
 
         if issubclass(cls.job, ArraySlurmJob):
