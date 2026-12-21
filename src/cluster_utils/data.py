@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
-from enum import StrEnum, auto
+from enum import StrEnum
 from math import ceil
 from pathlib import Path
 from types import MappingProxyType
@@ -26,12 +26,13 @@ from cluster_utils.utils import ArgParseable, JsonSerializable, staticclass
 from cluster_utils.utils.io import sanitize_name
 from cluster_utils.utils.slurm import (
     SLURM_MAX_JOBS,
+    SlurmMemory,
     get_home_dir,
     get_scratch_dir,
     get_slurm_array_job_index,
     get_slurm_compute_node_dir,
     get_slurm_default_account,
-    get_slurm_total_active_jobs, SlurmMemory,
+    get_slurm_total_active_jobs,
 )
 from cluster_utils.utils.venv import get_project_version
 
@@ -383,7 +384,7 @@ class ArraySlurmJob(_SlurmJob):
         list[Path]
             Paths to input files that need to be run through this job.
         """
-        return run_paths.get_missing_output_input_files()
+        return paths.run_paths.get_missing_output_input_files()
 
 
 @dataclass(frozen=True)

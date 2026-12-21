@@ -246,13 +246,11 @@ class _LoginRunner(ArgParser):
 
         self.paths.initialize_run()
         self._redirect_logging_to_attempt_log_file()
-        if not self.paths.run_paths.input_dir.is_dir():
-            if not self._initialize_input_dir():
-                return False
-
-        if not self._build_package_wheel():
+        if (not self.paths.run_paths.input_dir.is_dir()
+                or not self._initialize_input_dir()):
             return False
-        return True
+
+        return self._build_package_wheel()
 
     def submit_compute_jobs(self) -> bool:
         """Submit user-designed compute jobs.
@@ -587,9 +585,7 @@ class _LoginRunner(ArgParser):
             return False
 
         logger.info("Zipping results...")
-        if not self._zip_results():
-            return False
-        return True
+        return self._zip_results()
 
     def _log_metadata(self) -> bool:
         """Write log message summarizing metadata about attempts of run."""

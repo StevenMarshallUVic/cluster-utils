@@ -119,11 +119,11 @@ def update(arguments: Iterable[str] | None = None) -> None:
     requirements_file = config.login_environment.requirements_file
     logger.debug("Data read!")
 
-    requirements: tuple[PythonPackage] = tuple()
+    requirements: list[PythonPackage] = []
     if requirements_file is not None:
         if requirements_file.is_file():
-            requirements = tuple(
-                PythonPackage.from_requirements_txt(requirements_file)
+            requirements = PythonPackage.from_requirements_txt(
+                requirements_file
             )
         else:
             logger.warning(
@@ -136,7 +136,7 @@ def update(arguments: Iterable[str] | None = None) -> None:
     previous_cluster_utils_version = get_cluster_utils_version()
     VenvCreator(
         paths=paths.venv_paths,
-        requirements=requirements,
+        requirements=tuple(requirements),
         cluster_utils_branch=getattr(args, "branch", None)
     ).create_and_initialize_venv()
     new_cluster_utils_version = get_cluster_utils_version()
