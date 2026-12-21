@@ -36,7 +36,6 @@ from cluster_utils.data import (
     SlurmDependencies,
     SlurmDependency,
     SlurmDependencyType,
-    SlurmJobType,
     SlurmParams,
     SoloSlurmJob,
     _SlurmJob,
@@ -312,12 +311,6 @@ class _LoginRunner(ArgParser):
                 require_all_dependencies=job.require_all_dependencies(),
             ) if len(depends) > 0 else None
 
-            # TODO: Remove job types in future
-            if job.job_type() not in [SlurmJobType.ARRAY, SlurmJobType.SINGLE]:
-                raise NotImplementedError(
-                    f"Unsupported slurm job type: '{job.job_type}'."
-                )
-
             slurm_id, success = self.submit_slurm_job(
                 job,
                 dependencies=dependencies,
@@ -566,14 +559,15 @@ class _LoginRunner(ArgParser):
 
         remaining_jobs = []
         for job in self.full_workflow.login_workflow().jobs():
-            if issubclass(job, ArraySlurmJob):
-                if any(job.get_missing_output_input_files(self.paths)):
-                    remaining_jobs.append(job)
-            elif issubclass(job, SoloSlurmJob):
-                if job.is_job_needed(self.paths):
-                    remaining_jobs.append(job)
-            else:
-                raise TypeError(f"Unsupported SlurmJob type: {job}.")
+            match job:
+                case ArraySlurmJob():
+                    if any(job.get_missing_output_input_files(self.paths)):
+                        remaining_jobs.append(job)
+                case SoloSlurmJob():
+                    if job.is_job_needed(self.paths):
+                        remaining_jobs.append(job)
+                case _:
+                    raise TypeError(f"Unsupported SlurmJob type: {job}.")
         return remaining_jobs
 
     def post_process(self) -> bool:

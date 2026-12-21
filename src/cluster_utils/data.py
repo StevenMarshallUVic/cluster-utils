@@ -38,13 +38,6 @@ from cluster_utils.utils.venv import get_project_version
 logger = logging.getLogger(Path(__file__).name)
 
 
-class SlurmJobType(StrEnum):
-    SINGLE = auto()
-    """Run the job as a single job."""
-    ARRAY = auto()
-    """Run the job as an array job."""
-
-
 class SlurmDependencyType(StrEnum):
     AFTER = "after"
     """After the specified jobs start or are cancelled 
@@ -215,6 +208,11 @@ class _SlurmJob(ABC):
 
     @classmethod
     @abstractmethod
+    def log_file_name(cls) -> str:
+        """Name to use for log file."""
+
+    @classmethod
+    @abstractmethod
     def slurm_job_name(cls) -> str:
         """Name of Slurm job. Will be shown in Slurm job displays."""
 
@@ -249,12 +247,6 @@ class _SlurmJob(ABC):
         for finding valid GPUs on cluster to select from.
         """
         return None
-
-    @classmethod
-    @abstractmethod
-    def job_type(cls) -> SlurmJobType:
-        """Type of slurm job to submit."""
-        return SlurmJobType.ARRAY
 
     @classmethod
     @abstractmethod
@@ -350,6 +342,10 @@ class ArraySlurmJob(_SlurmJob):
     """
 
     @classmethod
+    def log_file_name(cls) -> str:
+        return f"{cls.job_name()}-%A_%a.log"
+
+    @classmethod
     @abstractmethod
     def default_batch_size(cls) -> int | None:
         """Default number of inputs to batch together if an override is not
@@ -396,6 +392,10 @@ class SoloSlurmJob(_SlurmJob):
     - ``pre_post_process``
     - ``post_post_process``
     """
+
+    @classmethod
+    def log_file_name(cls) -> str:
+        return f"{cls.job_name()}-%A.log"
 
     # noinspection unused-parameter
     @classmethod
@@ -468,7 +468,7 @@ class SlurmParams(ArgParseable, JsonSerializable):
         """
 
         if (issubclass(self.job, SoloSlurmJob)
-                and not self.job.is_job_needed(paths.run_paths)):
+                and not self.job.is_job_needed(paths)):
             return None
 
         log_file = paths.attempt_paths.get_job_log_file_path(self.job)
@@ -1391,15 +1391,7 @@ class AttemptPaths(JsonSerializable):
         return self.array_job_data_root_dir / job.job_name()
 
     def get_job_log_file_path(self, job: type[_SlurmJob]) -> Path:
-        match job.job_type():
-            case SlurmJobType.ARRAY:
-                return self.logs_dir / f"{job.job_name()}-%A_%a.log"
-            case SlurmJobType.SINGLE:
-                return self.logs_dir / f"{job.job_name()}-%A.log"
-            case _:
-                raise NotImplementedError(
-                    f"Unsupported slurm job type: '{job.job_type()}'."
-                )
+        return self.logs_dir / job.log_file_name()
 
     def initialize_attempt_dir(self) -> None:
         """Initialize current attempt directory."""
