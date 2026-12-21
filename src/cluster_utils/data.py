@@ -347,13 +347,11 @@ class ArraySlurmJob(_SlurmJob):
 
     @classmethod
     @abstractmethod
-    def default_batch_size(cls) -> int | None:
+    def default_batch_size(cls) -> int:
         """Default number of inputs to batch together if an override is not
         provided on the command line.
-
-        Set to None if batching is not relevant for job.
         """
-        return None
+        return 1
 
     # noinspection unused-parameter
     @classmethod
