@@ -16,6 +16,7 @@ SLURM_CPUS_PER_TASK_ENV_VAR = "SLURM_CPUS_PER_TASK"
 SLURM_JOB_ID_ENV_VAR = "SLURM_JOB_ID"
 SLURM_JOB_NAME_ENV_VAR = "SLURM_JOB_NAME"
 SLURM_MEMORY_ENV_VAR = "SLURM_MEM_PER_NODE"
+SLURM_NTASKS_ENV_VAR = "SLURM_NTASKS"
 SLURM_TMP_DIR_ENV_VAR = "SLURM_TMPDIR"
 
 SLURM_MAX_JOBS = 1000
@@ -85,6 +86,12 @@ def get_slurm_cpus() -> int | None:
     """Get current Slurm job's CPU allocation. Uses environment variable."""
     cpus = os.getenv(SLURM_CPUS_PER_TASK_ENV_VAR, None)
     return cpus if cpus is None else int(cpus)
+
+
+def get_slurm_tasks() -> int | None:
+    """Get current Slurm job's task allocation. Uses environment variable."""
+    tasks = os.getenv(SLURM_NTASKS_ENV_VAR, None)
+    return tasks if tasks is None else int(tasks)
 
 
 def get_slurm_job_id() -> int | None:
