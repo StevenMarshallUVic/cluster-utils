@@ -148,7 +148,7 @@ def update(arguments: Iterable[str] | None = None) -> None:
         )
     logger.info(
         "Virtual environment updated for branch '%s'!",
-        getattr(args, "branch", "main"),
+        getattr(args, "branch", None) or "main",
     )
 
 
