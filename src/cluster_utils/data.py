@@ -260,7 +260,9 @@ class _SlurmJob(ABC):
 
     @classmethod
     @abstractmethod
-    def job_dependencies(cls) -> dict[type[_SlurmJob], SlurmDependencyType]:
+    def job_dependencies(
+            cls,
+    ) -> dict[type[ArraySlurmJob | SoloSlurmJob], SlurmDependencyType]:
         """Mapping between jobs that this job depends on and the nature
         of the dependency.
         """
