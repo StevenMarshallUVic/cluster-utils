@@ -247,7 +247,7 @@ class _LoginRunner(ArgParser):
         self.paths.initialize_run()
         self._redirect_logging_to_attempt_log_file()
         if (not self.paths.run_paths.input_dir.is_dir()
-                or not self._initialize_input_dir()):
+                and not self._initialize_input_dir()):
             return False
 
         return self._build_package_wheel()
