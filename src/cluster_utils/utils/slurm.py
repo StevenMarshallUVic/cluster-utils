@@ -1,9 +1,10 @@
 import os
 import subprocess
 from dataclasses import dataclass
+from math import floor
 from pathlib import Path
 from types import MappingProxyType
-from typing import Self
+from typing import ClassVar, Self
 
 from cluster_utils import Cluster
 from cluster_utils.utils import ON_CLUSTER, SubprocessRunError
@@ -59,6 +60,83 @@ class SlurmJobInfo:
     @classmethod
     def from_squeue_line(cls, line: str) -> Self:
         return cls(*[l for l in line.split(" ") if l.strip()])
+
+
+@dataclass(frozen=True)
+class SlurmMemory:
+    value: str
+
+    _UNIT_TO_MULTIPLIER: ClassVar[dict[str, int]] = {
+        "G": 1024**3,
+        "M": 1024**2,
+        "K": 1024,
+    }
+
+    @property
+    def unit(self) -> str | None:
+        """Unit of memory, such as megabytes (``M``) or gigabytes (``G``)."""
+        unit = self.value[-1]
+        if unit in self._UNIT_TO_MULTIPLIER:
+            return unit
+
+        return None
+
+    @property
+    def bytes(self) -> int:
+        unit = self.unit
+        amount = int(self.value.removesuffix(unit) if unit else self.value)
+        if unit and unit in self._UNIT_TO_MULTIPLIER:
+            amount *= self._UNIT_TO_MULTIPLIER[unit]
+
+        return amount
+
+    def __add__(self, other):
+        if not isinstance(other, SlurmMemory):
+            return NotImplemented
+        return SlurmMemory.from_bytes(self.bytes + other.bytes)
+
+    def __radd__(self, other):
+        return self.__add__(other)
+
+    def __sub__(self, other):
+        if not isinstance(other, SlurmMemory):
+            return NotImplemented
+        return SlurmMemory.from_bytes(self.bytes - other.bytes)
+
+    def __rsub__(self, other):
+        return self.__sub__(other)
+
+    def __mul__(self, scalar):
+        if not isinstance(scalar, (int, float)):
+            return NotImplemented
+        return SlurmMemory.from_bytes(round(self.bytes * scalar))
+
+    def __rmul__(self, scalar):
+        return self.__mul__(scalar)
+
+    def __truediv__(self, scalar):
+        if not isinstance(scalar, (int, float)):
+            return NotImplemented
+        return SlurmMemory.from_bytes(round(self.bytes / scalar))
+
+    def __rtruediv__(self, scalar):
+        return self.__truediv__(scalar)
+
+    def __floordiv__(self, scalar):
+        if not isinstance(scalar, (int, float)):
+            return NotImplemented
+        return SlurmMemory.from_bytes(floor(self.bytes / scalar))
+
+    def __rfloordiv__(self, scalar):
+        return self.__rfloordiv__(scalar)
+
+    @classmethod
+    def from_bytes(cls, b: int) -> Self:
+        for unit, mult in cls._UNIT_TO_MULTIPLIER.items():
+            if b > mult and b % mult == 0:
+                return cls(f"{round(b / mult)}{unit}")
+
+        return cls(str(b))
 
 
 def get_home_dir() -> str | None:

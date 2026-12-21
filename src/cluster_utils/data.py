@@ -31,7 +31,7 @@ from cluster_utils.utils.slurm import (
     get_slurm_array_job_index,
     get_slurm_compute_node_dir,
     get_slurm_default_account,
-    get_slurm_total_active_jobs,
+    get_slurm_total_active_jobs, SlurmMemory,
 )
 from cluster_utils.utils.venv import get_project_version
 
@@ -482,13 +482,14 @@ class SlurmParams(ArgParseable, JsonSerializable):
             return None
 
         log_file = paths.attempt_paths.get_job_log_file_path(self.job)
+        total_cpus = self.ntasks * self.cpus_per_task
         args: list[str | Path] = [
             "sbatch",
             f"--job-name={self.job.slurm_job_name()}",
             f"--account={paths.project_paths.account}",
             f"--ntasks={self.ntasks}",
             f"--cpus-per-task={self.cpus_per_task}",
-            f"--mem={self.memory}",
+            f"--mem-per-cpu={SlurmMemory(self.memory) / total_cpus}",
             f"--time={self.time}",
             f"--output={log_file}",
             f"--error={log_file}",
