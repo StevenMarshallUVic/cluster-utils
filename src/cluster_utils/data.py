@@ -488,6 +488,7 @@ class SlurmParams(ArgParseable, JsonSerializable):
             "sbatch",
             f"--job-name={self.job.slurm_job_name()}",
             f"--account={paths.project_paths.account}",
+            "--nodes=1",
             f"--ntasks={self.ntasks}",
             f"--cpus-per-task={self.cpus_per_task}",
             f"--mem-per-cpu={(SlurmMemory(self.memory) / total_cpus).value}",
