@@ -11,9 +11,10 @@ import os
 import shutil
 import subprocess
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import MISSING, asdict, dataclass, fields
 from enum import Enum, StrEnum, auto
+from os import PathLike
 from pathlib import Path
 from subprocess import CompletedProcess, Popen, SubprocessError
 from types import MappingProxyType
@@ -124,6 +125,8 @@ class _BaseCustomSubprocessError(SubprocessError):
     def __init__(
             self,
             title: str,
+            args: str | bytes | PathLike[str] | PathLike[bytes]
+                  | Sequence[str | bytes | PathLike[str] | PathLike[bytes]],
             return_code: int,
             stdout: str | None = None,
             stderr: str | None = None,
@@ -142,7 +145,10 @@ class _BaseCustomSubprocessError(SubprocessError):
             (Optional) Stderr from command.
         """
 
-        message = f"{title} failed with return code {return_code}."
+        message = (
+            f"{title} failed with return code {return_code}.\n"
+            f"Args: {args}"
+        )
         if stdout:
             message += f"\nStdout:\n{stdout}"
         if stderr:
@@ -165,6 +171,7 @@ class SubprocessRunError(_BaseCustomSubprocessError):
         self.process = process
         super().__init__(
             title,
+            process.args,
             process.returncode,
             process.stdout,
             process.stderr,
@@ -186,6 +193,7 @@ class SubprocessPopenError(_BaseCustomSubprocessError):
         self.popen = popen
         super().__init__(
             title,
+            popen.args,
             popen.returncode,
             popen.stdout.read(),
             popen.stderr.read(),
