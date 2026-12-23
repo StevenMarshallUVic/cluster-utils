@@ -116,7 +116,7 @@ def construct_apptainer_exec_args(
     clean_env
         (Optional) Whether to use a clean environment within the Apptainer.
 
-        Only relevant when ``contain_all`` is False, as the ``--contain_all``
+        Only relevant when ``contain_all`` is False, as the ``--containall``
         flag implicitly uses ``--clean-env``.
 
     Returns

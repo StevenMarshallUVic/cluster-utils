@@ -20,6 +20,9 @@ Utilities for working with Digital Research Alliance of Canada clusters.
 - Minimum compatible Lmod module is `StdEnv/2023`.
   - This means that all Python code should be written to be compatible with `Python 3.13.2`.
 
+## Useful Utilities
+- The `utils.apptainer` module contains the `construct_apptainer_exec_args()` method, which helps construct subprocess arguments for executing commands within an Apptainer
+
 ## Troubleshooting
 - My run keeps stalling at `Zipping results...` or `Creating '<name>' results zip...`
   - Due to Slurm resource limits, the data you are trying to zip may require more time or memory than is allowed to be used on a login node.
