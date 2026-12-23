@@ -141,15 +141,9 @@ def construct_apptainer_exec_args(
         args.append("--cleanenv")
 
     if cwd:
-        if not cwd.is_dir():
-            raise NotADirectoryError("`cwd` directory must exist.")
-
         args.extend(["--cwd", cwd])
 
     if working_dir:
-        if not working_dir.is_dir():
-            raise NotADirectoryError("`working_dir` directory must exist.")
-
         # Working dir only works when --contain or --containall flags are used
         if not contain_all:
             args.append("--contain")
