@@ -14,6 +14,7 @@ SCRATCH_ENV_VAR = "SCRATCH"
 SBATCH_ACCOUNT_ENV_VAR = "SBATCH_ACCOUNT"
 SLURM_ARRAY_JOB_INDEX_ENV_VAR = "SLURM_ARRAY_TASK_ID"
 SLURM_CPUS_PER_TASK_ENV_VAR = "SLURM_CPUS_PER_TASK"
+SLURM_JOB_ACCOUNT_ENV_VAR = "$SLURM_JOB_ACCOUNT"
 SLURM_JOB_ID_ENV_VAR = "SLURM_JOB_ID"
 SLURM_JOB_NAME_ENV_VAR = "SLURM_JOB_NAME"
 SLURM_MEMORY_ENV_VAR = "SLURM_MEM_PER_NODE"
@@ -154,13 +155,18 @@ def get_slurm_default_account() -> str | None:
     return os.getenv(SBATCH_ACCOUNT_ENV_VAR, None)
 
 
+def get_slurm_job_account() -> str | None:
+    """Get Slurm account for current job. Uses environment variable."""
+    return os.getenv(SLURM_JOB_ACCOUNT_ENV_VAR, None)
+
+
 def get_slurm_array_job_index() -> int | None:
     """Get current Slurm array job's index. Uses environment variable."""
     array_index = os.getenv(SLURM_ARRAY_JOB_INDEX_ENV_VAR, None)
     return array_index if array_index is None else int(array_index)
 
 
-def get_slurm_cpus() -> int | None:
+def get_slurm_cpus_per_task() -> int | None:
     """Get current Slurm job's CPU allocation. Uses environment variable."""
     cpus = os.getenv(SLURM_CPUS_PER_TASK_ENV_VAR, None)
     return cpus if cpus is None else int(cpus)
@@ -187,6 +193,18 @@ def get_slurm_memory() -> str | None:
     """Get current Slurm job's memory allocation. Uses environment variable."""
     return os.getenv(SLURM_MEMORY_ENV_VAR, None)
 
+def get_slurm_time_limit() -> str | None:
+  job_id = get_slurm_job_id()
+  if not job_id:
+    raise RuntimeError("Not running inside a Slurm job (SLURM_JOB_ID not set).")
+
+  process = subprocess.run(
+      ["squeue", "-j", str(job_id), "-h", "-o", "%l"],
+      capture_output=True,
+      text=True,
+      check=True,
+  )
+  return process.stdout.strip()
 
 def get_slurm_compute_node_dir() -> Path | None:
     """Get current Slurm job's assigned compute node local storage.

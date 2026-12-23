@@ -49,7 +49,18 @@ from cluster_utils.utils import (
     is_help_in_args,
 )
 from cluster_utils.utils.logging import DEFAULT_LOG_LEVEL, get_logging_manager
-from cluster_utils.utils.slurm import SLURM_TMP_DIR_ENV_VAR, get_slurm_job_name
+from cluster_utils.utils.slurm import (
+    SLURM_TMP_DIR_ENV_VAR,
+    get_current_cluster_name,
+    get_slurm_array_job_index,
+    get_slurm_cpus_per_task,
+    get_slurm_job_account,
+    get_slurm_job_id,
+    get_slurm_job_name,
+    get_slurm_memory,
+    get_slurm_tasks,
+    get_slurm_time_limit,
+)
 from cluster_utils.utils.venv import VenvCreator, VenvPaths
 from cluster_utils.workflow import FullWorkflow
 from cluster_utils.workflow_utils import ArgParser, find_subclasses_in_script
@@ -802,6 +813,31 @@ class _ComputeRunner(ArgParser):
         logger.info("Running compute stage...")
         compute_workflow = self.full_workflow.compute_workflow()
         job = self._get_current_job()
+
+        # Log Slurm resource allocation at job start
+        job_id = get_slurm_job_id()
+        array_job_index = get_slurm_array_job_index()
+        if job_id is not None and array_job_index is not None:
+            job_id = str(job_id) + f"_{array_job_index}"
+        # TODO: Add GPUs field
+        logger.info(
+            "Performing '%s' job using:"
+            "\n\t- Cluster: %s"
+            "\n\t- Job ID: %s"
+            "\n\t- CPUs Per Task: %s"
+            "\n\t- Tasks: %s"
+            "\n\t- Memory: %s"
+            "\n\t- Runtime: %s"
+            "\n\t- Account: %s",
+            job.job_name(),
+            get_current_cluster_name(),
+            str(job_id),
+            get_slurm_cpus_per_task(),
+            get_slurm_tasks(),
+            get_slurm_memory(),
+            get_slurm_time_limit(),
+            get_slurm_job_account(),
+        )
 
         logger.debug("Performing workflow pre-initialization...")
         if not compute_workflow.pre_initialize(self.paths):

@@ -10,7 +10,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from cluster_utils.utils import SubprocessRunError, confirm_program_installed
-from cluster_utils.utils.slurm import get_slurm_cpus
+from cluster_utils.utils.slurm import get_slurm_cpus_per_task
 
 logger = logging.getLogger(Path(__file__).name)
 
@@ -68,7 +68,7 @@ def create_squashfs(
         Whether SquashFS file was created successfully.
     """
 
-    processors = processors or get_slurm_cpus() or 1
+    processors = processors or get_slurm_cpus_per_task() or 1
     if processors < 1:
         raise ValueError(f"'{processors=}' must be at least 1.")
 
@@ -118,7 +118,7 @@ def extract_squashfs(
         Number of threads to use.
     """
 
-    processors = processors or get_slurm_cpus() or 1
+    processors = processors or get_slurm_cpus_per_task() or 1
     if processors < 1:
         raise ValueError(f"'{processors=}' must be at least 1.")
 
