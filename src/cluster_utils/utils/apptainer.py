@@ -80,8 +80,8 @@ def construct_apptainer_exec_args(
         apptainer_sif: Path,
         command: list[str | Path],
         binds: Iterable[str] | None = None,
-        cwd: Path | None = None,
-        working_dir: Path | None = None,
+        cwd: str | Path | None = None,
+        working_dir: str | Path | None = None,
         contain_all: bool = True,
         clean_env: bool = False,
 ) -> list[str | Path]:
